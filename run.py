@@ -1,39 +1,37 @@
 #!/usr/bin/env python
 """The run script."""
+
 import logging
 import sys
-import typing as t
-from time import sleep
 
-from flywheel_gear_toolkit import GearToolkitContext
+from fw_gear import GearContext
 
-from fw_gear_functions.main import run
-# from fw_gear_functions.parser import parse_config
-# from fw_gear_functions.util import create_metadata
+# The gear is split in two: this script, which the container runs, and the gear_functions package, which
+# holds everything else. Keep this script as small as it is.
+from gear_functions.main import run
+from gear_functions.parser import InputError, parse_config
+from gear_functions.run_level import RunLevelError, get_session_and_hierarchy
 
 log = logging.getLogger(__name__)
 
 
-def main(context: GearToolkitContext) -> None:  # pragma: no cover
-    """Parse config and run."""
-    # file_path, file_type, config = parse_config(context) # if have user-specified inputs and/or configs
+def main(context: GearContext) -> None:
+    """Parse the gear config, refuse what cannot run, then run and exit with the exit code."""
+    try:
+        config = parse_config(context)
+        session, hierarchy = get_session_and_hierarchy(context)
+    except (InputError, RunLevelError) as err:
+        log.error("%s", err)
+        sys.exit(
+            1
+        )  # any other exception propagates: traceback in the job log, job failed
 
-    # get container hierarchy & initialize list of session IDs to process
-    # destination_id  = context.destination["id"]
-    # destination     = context.client.get(destination_id)
-    # can use destination.container_type to customize behavior based on container type
+    sys.exit(run(config, session, hierarchy))
 
-    status = run(context, context.client)
 
-    return status
-
-if __name__ == "__main__":
-    with GearToolkitContext(fail_on_validation=False) as context:
-        try:
-            context.init_logging()
-            status = main(context)
-        except Exception as exc:
-            log.exception(exc)
-            status = 1
-
-    sys.exit(status)
+# Only execute if file is run as main, not when imported by another module
+if __name__ == "__main__":  # pragma: no cover
+    with GearContext() as gear_context:
+        # Logging level follows the `debug` option of the gear config.
+        gear_context.init_logging()
+        main(gear_context)

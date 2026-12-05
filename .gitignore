@@ -2,11 +2,19 @@
 *.egg-info
 .coverage
 __pycache__
+*.py[cod]
 coverage.xml
 cov.xml
 dist
 junit.xml
 .python-version
+.venv/
+.pytest_cache/
+.ruff_cache/
+# the qa-ci container's ruff cache
+.cache/
+# pre-commit moves a .venv to .venv.bkp while it runs
+*.bkp
 
 # Mac stuff
 .DS_Store
@@ -15,12 +23,15 @@ junit.xml
 .vscode
 .idea/
 
-# Gear testing
+# Gear testing: what `flyw gear config` writes and what a local run fills in
 config.json
 config.json.back
 .input_map.json
-gear_*
+input/
+output/
+work/
 
 # Imaging files
 *.svs
+*.nii
 *.nii.gz

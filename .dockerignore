@@ -1,0 +1,14 @@
+# Exclude everything (faster to build docker context)
+**
+
+# Except the package, run.py, the manifest, pyproject and the requirements exported from it
+!pyproject.toml
+!run.py
+!manifest.json
+!gear_functions
+!README.md
+!requirements.txt
+!requirements-dev.txt
+
+# Re-ignore pycache which might be inside package dir
+**/__pycache__
