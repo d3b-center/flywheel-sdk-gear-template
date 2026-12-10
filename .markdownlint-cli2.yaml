@@ -1,0 +1,11 @@
+# qa-ci's defaults, which a repository-level file replaces, except that tables and code blocks are not held to
+# the line length: a table row cannot be wrapped, and a directory tree or command should not be.
+config:
+  default: true
+  MD013:
+    line_length: 120
+    tables: false
+    code_blocks: false
+  MD033: false  # allow inline html (like <br/>)
+  MD024:
+    siblings_only: true  # allow e.g. '### Fixes' under each release's heading

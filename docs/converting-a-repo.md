@@ -29,8 +29,8 @@ against upstream, small commits. The code in this template is the same skeleton.
    - anything the owner asked for.
 
    Code you move or merge **keeps its validation and error handling**.
-6. **Lazy code without its check is unfinished.** Ported logic gets a parity test (below). New non-trivial glue (a parser, a
-   merge, a branch) gets one small test. Trivial glue needs none.
+6. **Lazy code without its check is unfinished.** Ported logic gets a parity test (below). New non-trivial glue (a
+   parser, a merge, a branch) gets one small test. Trivial glue needs none.
 7. **Comments:** only the *why* the code cannot show, one line. A shortcut with a known limit is commented
    `shortcut: <the limit>, <when to upgrade>`.
 8. **Ask only what you cannot resolve** from the repository or sibling gears: run level, which pipeline stage is the gear,
@@ -40,26 +40,29 @@ against upstream, small commits. The code in this template is the same skeleton.
 
 Read the whole path the gear will run, then write down:
 
-1. **Unit of work.** A repository is usually several jobs (`registration/`, `eor/`, `risk_stratification/`, `run_all.py`). A gear is
+1. **Unit of work.** A repository is usually several jobs (`registration/`, `eor/`, `risk_stratification/`,
+   `run_all.py`). A gear is
    **one job on one container**. Pick the per-subject or per-session stage: cohort-level statistics do not belong in a
-   session-level gear. (`plgg-atlas-phenotyping` became a gear that takes only its 272-feature extraction.) Confirm with the
-   code's owner when ambiguous.
-2. **Entry point and call graph** from entry to output; every `sys.argv`, `argparse`, environment variable and YAML/JSON config read.
-3. **Inputs:** each file the code reads, its format (Flywheel file type: `nifti`, `dicom`, `tabular data`, ...), required or optional.
+   session-level gear. (`plgg-atlas-phenotyping` became a gear that takes only its 272-feature extraction.) Confirm with
+   the code's owner when ambiguous.
+2. **Entry point and call graph** from entry to output; every `sys.argv`, `argparse`, environment variable and YAML/JSON
+   config read.
+3. **Inputs:** each file the code reads, its format (Flywheel file type: `nifti`, `dicom`, `tabular data`, ...),
+   required or optional.
 4. **Outputs:** each file written; count and size (at most 100 files, no folders); what should also be written to `session.info`.
-5. **Runtime:** Python version (`.python-version`, `pyproject.toml`), pinned dependencies (`uv.lock`, `requirements*`), system
-   libraries, GPU, network at run time, model weights and atlases with their licenses.
+5. **Runtime:** Python version (`.python-version`, `pyproject.toml`), pinned dependencies (`uv.lock`, `requirements*`),
+   system libraries, GPU, network at run time, model weights and atlases with their licenses.
 6. **Side effects at import time** (clients, config reads, `os.chdir`, global state), `input()` prompts, absolute or hardcoded
    paths, `print`s, `exit()` / `sys.exit()` calls.
 7. **Tests that exist**, and whether they pass **before you touch anything**. Run them and record the result.
-8. **Upstream identity:** repository URL, commit hash (`git rev-parse --short HEAD`), version, license. These go in the manifest
-   and the golden file.
+8. **Upstream identity:** repository URL, commit hash (`git rev-parse --short HEAD`), version, license. These go in the
+   manifest and the golden file.
 9. **Suspected bugs** go in a ledger ([bug-protocol.md](bug-protocol.md)). Do not fix on sight.
 
 ## Mapping the repository onto the gear
 
 | The repository has | The gear gets |
-|---|---|
+| --- | --- |
 | CLI flags, YAML options | manifest `config` (types and rules in [manifest.md](manifest.md)). Parse them in `parser.py` and call their function; do not edit their argparse |
 | An input file path | manifest `inputs.<Name>` with `base: "file"`, `type.enum`, `optional` and a description a clinician can follow |
 | An input *directory* (DICOM series, BIDS) | A zip input, unpacked into `work/`. Do not invent folder inputs |
@@ -79,13 +82,13 @@ Record the upstream commit either way.
 - **A. Port verbatim** into `gear_functions/`. Right for scripts and notebooks, or when you must trim. One module per commit,
   message "Port X from <repo>". Add a one-line header, `# Ported from <repo>@<short-hash>/<path>`. No edits in the port
   commit; the only changes allowed later are the package paths of imports.
-- **B. Install the repository, pinned**: `pip install "git+<url>@<commit>"` in the Dockerfile (or the pins in
-  `requirements_tool.txt`). Their repository stays 100% untouched. Right when it is already an installable package; the
-  gear imports it.
+- **B. Install the repository, pinned**: a `git+<url>@<commit>` dependency in `pyproject.toml` (hatchling then needs
+  `allow-direct-references = true` under `[tool.hatch.metadata]`). Their repository stays 100% untouched. Right when it
+  is already an installable package; the gear imports it.
 
 Prefer B when possible: it is the smallest change. Use A when the code is not importable or the owner wants a
-self-contained gear. Their dependency pins go in `requirements_tool.txt`, verbatim from their lock or requirements file;
-never edit them to suit the gear.
+self-contained gear. Their dependency pins go in `pyproject.toml` as exact `==` pins, verbatim from their lock or
+requirements file; never edit them to suit the gear.
 
 ## Baseline first, before any code changes
 

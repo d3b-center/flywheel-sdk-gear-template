@@ -1,1 +1,0 @@
-# The wrapped tool's pins, copied verbatim from its lock or requirements file. Installed before requirements_main.txt.

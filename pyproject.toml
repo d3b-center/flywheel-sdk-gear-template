@@ -1,0 +1,30 @@
+[project]
+name = "gear-functions"
+version = "0.0.0"
+description = "What the gear computes, in one sentence."
+authors = [{ name = "D3b-TIRU", email = "flywheel@d3b.center" }]
+requires-python = ">=3.12"
+readme = "README.md"
+keywords = [
+    "Flywheel",
+    "Gears",
+]
+classifiers = ["Topic :: Scientific/Engineering"]
+dependencies = [
+    "flywheel-sdk>=22,<23",
+    "fw-gear>=0.3.0,<0.4",
+]
+
+[project.urls]
+Repository = "https://github.com/d3b-center/fw-tool-purpose"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3,<10",
+    "pytest-cov>=5,<6",
+    "pytest-mock>=3,<4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

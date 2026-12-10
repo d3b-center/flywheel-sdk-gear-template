@@ -13,7 +13,7 @@ A container with `/flywheel/v0/` holding `manifest.json` and an entry point: a `
 
 `input/` and `output/` are cleared at launch; do not remove `output/`.
 
-```
+```text
 /flywheel/v0/
 ├── manifest.json
 ├── config.json            written by the engine: "config" (options), "inputs" (per input: location.path/name,
@@ -23,7 +23,7 @@ A container with `/flywheel/v0/` holding `manifest.json` and an entry point: a `
 └── work/                  scratch
 ```
 
-Never hardcode an input filename. Find the file by its input name: `context.get_input_path("input-file")`.
+Never hardcode an input filename. Find the file by its input name: `context.config.get_input_path("input-file")`.
 
 ## Environment
 
@@ -41,7 +41,7 @@ traceback and fails the job.
 
 An analysis gear's destination is an *analysis* container whose parent is the container the user launched it on
 (project, subject, session or acquisition). Decide the level up front and verify it at run time
-(`gear_functions/run_level.py`).
+(`run_level.py` in the gear's package).
 
 ## How a gear is launched, and what follows
 
@@ -64,7 +64,7 @@ can route to a compute profile, such as GPU). Consequences:
 Two ways to write to Flywheel containers:
 
 | | `output/.metadata.json` | SDK with `api-key` (`session.update_info`) |
-|---|---|---|
+| --- | --- | --- |
 | Needs api-key | no | yes (and a role that may write) |
 | Container `info` / `tags` | **additive only**: existing keys are kept, `null` cannot clear | full control |
 | Scope | destination container and its parents only; others silently ignored | per role |
@@ -78,8 +78,11 @@ must overwrite its own previous record.
 - **Output-file limit.** Part 3 of the tutorial says "no limit"; the specification says output is truncated at 100 files
   (a failure in later versions). Stay at or under 100 files and zip the rest.
 - **`ENTRYPOINT` path.** Use the absolute `["python", "/flywheel/v0/run.py"]`.
-- **`fw-gear` or `flywheel-gear-toolkit`.** The docs say new development should use `fw-gear`. D3b gears, and this template,
-  use `flywheel-gear-toolkit` (`GearToolkitContext`), which warns that it is deprecated when a context is created. Keep
-  to the toolkit until the team decides to migrate, and never mix the two in one gear.
+- **`fw-gear` or `flywheel-gear-toolkit`.** The docs say new development should use `fw-gear`. The template follows
+  Flywheel's skeleton and uses `fw-gear` (`GearContext`). Existing D3b gears built on `flywheel-gear-toolkit`
+  (`GearToolkitContext`, which warns that it is deprecated when a context is created) keep working; moving one is a
+  separate change. Never mix the two in one gear: `fw-gear` reads `context.config.opts`, `context.config.get_input_path`
+  and `context.config.get_destination_parent`, where the toolkit has `context.config`, `context.get_input_path` and
+  `context.get_destination_parent`.
 - **CLI.** The tutorial documents `flyw`; the legacy CLI is `fw`; in CLI 23.0.3 `fw-beta` is a link to the `flyw` binary.
   Run `command -v flyw fw fw-beta` and `flyw gear --help`; do not guess flags.

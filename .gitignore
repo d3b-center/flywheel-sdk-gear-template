@@ -10,6 +10,11 @@ junit.xml
 .python-version
 .venv/
 .pytest_cache/
+.ruff_cache/
+# the qa-ci container's ruff cache
+.cache/
+# pre-commit moves a .venv to .venv.bkp while it runs
+*.bkp
 
 # Mac stuff
 .DS_Store

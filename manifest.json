@@ -4,17 +4,26 @@
   "description": "What the gear computes, in 1-4 sentences, and what its inputs must already satisfy (registered? normalized? skull-stripped?). Clinicians read this in the Flywheel UI.",
   "author": "Upstream tool authors (D3b-TIRU if D3b wrote the tool)",
   "maintainer": "D3b-TIRU <flywheel@d3b.center>",
+  "cite": "",
   "url": "https://github.com/upstream-org/upstream-repo",
   "source": "https://github.com/d3b-center/fw-tool-purpose",
   "version": "0.0.0",
   "license": "Apache-2.0",
   "custom": {
+    "flywheel": {
+      "classification": {
+        "function": [
+          "Other"
+        ]
+      },
+      "suite": "D3b",
+      "show-job": true,
+      "uid": 31337,
+      "gid": 31337
+    },
     "gear-builder": {
       "category": "analysis",
       "image": "chop.flywheel.io/d3b-tool-purpose:0.0.0"
-    },
-    "flywheel": {
-      "suite": "D3b"
     }
   },
   "inputs": {
@@ -33,6 +42,11 @@
     }
   },
   "config": {
+    "debug": {
+      "default": false,
+      "description": "Log debug messages",
+      "type": "boolean"
+    },
     "output_file_name": {
       "description": "File name (not a path) of the gear's main output file.",
       "type": "string",
@@ -41,8 +55,12 @@
   },
   "command": "python run.py",
   "environment": {
-    "PATH": "/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin",
-    "PYTHON_VERSION": "3.12.16",
+    "PYTHONPATH": "/venv/lib/python3.12/site-packages",
+    "PATH": "/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin",
+    "VIRTUAL_ENV": "/venv",
     "FLYWHEEL": "/flywheel/v0"
+  },
+  "output_configuration": {
+    "enforce_file_version_match": true
   }
 }

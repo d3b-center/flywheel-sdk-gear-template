@@ -1,0 +1,17 @@
+# Read by the pre-commit hooks (qa-ci), not by GitHub: a GitHub repository runs no pipeline from this file.
+include:
+  - project: flywheel-io/tools/etc/qa-ci
+    ref: sse
+    file: ci/gear.yml
+
+variables:
+  PYVER: "3.12"
+  PYTEST_COV_FAIL_UNDER: 0  # Set pytest coverage to 0
+  DEBUG: ""  # Set debug mode to print out executed command on qa-ci
+  PUBLISH_PYTHON: "false"  # Set to true to allow CI to publish package to PYPI
+  # D3b gears use their own suites (D3b, CaPTk, HistomicsTK, Ambra), which Flywheel's classification list does not
+  # contain. "true" would make gearcheck reject them.
+  VALIDATE_CLASSIFICATION: "false"
+  # D3b gears are built for chop.flywheel.io, not flywheel/<repository>. Keep this equal to the manifest's
+  # custom.gear-builder.image without its tag.
+  DOCKER_IMAGE: "chop.flywheel.io/d3b-tool-purpose"

@@ -1,31 +1,26 @@
 """Main module."""
+
 import logging
 
-from .parser import InputError, parse_config
-from .run_level import RunLevelError, get_session_and_hierarchy
+from .parser import GearConfig
 
 log = logging.getLogger(__name__)
 
 
-def run(context) -> int:
-    """Main entrypoint.
-
-    Args:
-        context (GearToolkitContext)
+def run(config: GearConfig, session, hierarchy: dict) -> int:
+    """Run the gear on a parsed config and the session it was launched on.
 
     Returns:
-        int: the exit code, 1 where an input or the launch level is refused.
+        int: the exit code of the job.
     """
-    try:
-        config = parse_config(context)
-        session, hierarchy = get_session_and_hierarchy(context)
-
-        # Replace this line with the call into the wrapped tool. Write only into context.output_dir: flat, at most
-        # 100 files (zip the rest). Scratch space is context.work_dir.
-        log.info("Processing %s of %s / %s", config.input_path, hierarchy["subject_label"], hierarchy["session_label"])
-    except (InputError, RunLevelError) as err:
-        log.error("%s", err)
-        return 1  # any other exception propagates: traceback in the job log, job failed
+    # Replace this line with the call into the wrapped tool. Write only into the context's output_dir (pass it in from
+    # run.py): flat, at most 100 files (zip the rest). Scratch space is the context's work_dir.
+    log.info(
+        "Processing %s of %s / %s",
+        config.input_path,
+        hierarchy["subject_label"],
+        hierarchy["session_label"],
+    )
 
     # Write results back to Flywheel (for example with `session.update_info`) only here, after the computation
     # succeeded.

@@ -4,7 +4,7 @@ Test locally: every upload is a permanent new version. The three scripts in the 
 run them step by step with your own paths.
 
 | Script | For |
-|---|---|
+| --- | --- |
 | `gear_testing.sh` | checks, build, `config.json`, local run |
 | `gear_debugging.sh` | reproducing a failed job from the server |
 | `gear_build_and_push.sh` | checks, build, upload |
@@ -14,6 +14,7 @@ run them step by step with your own paths.
 ```bash
 python lint_manifest.py                  # specification rules (docs/manifest.md)
 flyw gear --validate manifest.json       # the platform's own validator
+pre-commit run --all-files               # the skeleton's hooks: gearcheck, ruff, hadolint, lints, pytest (see below for macOS)
 pytest                                   # unit tests, and the golden parity test once the gear has one
 flyw gear build . --no-update-env        # wraps docker build; add `-- --platform=linux/amd64` on Apple Silicon
 flyw gear config --new                   # config.json from the manifest defaults (older CLIs: --create)
@@ -23,6 +24,8 @@ flyw gear run --prepare                  # prints "Prepared gear structure in <p
 flyw gear run <path>                     # then inspect <path>/output
 ```
 
+- The `pytest` pre-commit hook builds the image's `dev` stage and runs the tests in it. On macOS it stops with
+  `build_args[@]: unbound variable`, because the system bash is 3.2. Run `pytest` yourself there.
 - `--no-update-env` keeps the manifest `environment` as written; without it `flyw gear build` replaces it with every variable
   of the image.
 - `config.json` and `.input_map.json` are gitignored. Never commit them.
@@ -59,6 +62,7 @@ An uploaded version can be neither overwritten nor deleted, and every rebuild yo
 ## Version coherence checklist
 
 The same version in all of:
+
 - manifest `version`;
 - the Docker image tag;
 - the tag in `custom.gear-builder.image`;

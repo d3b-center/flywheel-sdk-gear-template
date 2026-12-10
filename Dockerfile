@@ -1,20 +1,56 @@
-# Match the Python version the wrapped tool pins (.python-version or pyproject.toml). Pin the image by digest for
-# reproducible builds, and add --platform=linux/amd64 when building on Apple Silicon.
-# flywheel-sdk 23.0.0 needs Python >= 3.10.
-FROM python:3.12-slim-bookworm
+# -----------------------------------------------------------------------------
+# Base stage: set up environment and install system dependencies
+# -----------------------------------------------------------------------------
 
+FROM flywheel/python:3.12-wolfi-build AS base
+
+# Set environment variable for the application directory
 ENV FLYWHEEL="/flywheel/v0"
+# Set the working directory
 WORKDIR ${FLYWHEEL}
 
-# The wrapped tool's pins first, then the gear's. A conflict shows up in `pip check`: resolve it on the gear's side.
-COPY requirements_tool.txt requirements_main.txt $FLYWHEEL/
-RUN pip install --no-cache-dir -r $FLYWHEEL/requirements_tool.txt
-RUN pip install --no-cache-dir -r $FLYWHEEL/requirements_main.txt
-RUN pip check
+# Set the default entrypoint
+ENTRYPOINT ["python", "/flywheel/v0/run.py"]
 
-COPY run.py manifest.json $FLYWHEEL/
-COPY gear_functions ${FLYWHEEL}/gear_functions
 
-# Configure entrypoint
-RUN chmod a+x $FLYWHEEL/run.py
-ENTRYPOINT ["python","/flywheel/v0/run.py"]
+
+# -----------------------------------------------------------------------------
+# Build stage: install production Python dependencies
+# -----------------------------------------------------------------------------
+FROM base AS build
+
+# Copy production requirements and install them globally
+COPY requirements.txt ${FLYWHEEL}/
+RUN uv pip install -r requirements.txt --no-cache-dir
+
+
+# -----------------------------------------------------------------------------
+# Dev stage: install development dependencies and set up app in editable mode
+# -----------------------------------------------------------------------------
+FROM build AS dev
+# Copy and install development-specific requirements
+COPY requirements-dev.txt ${FLYWHEEL}/
+RUN uv pip install -r requirements-dev.txt --no-cache-dir
+
+# Copy the full application code and install the package without additional dependency resolution
+COPY . .
+RUN uv pip install --no-deps -e. --no-cache-dir
+
+
+
+# -----------------------------------------------------------------------------
+# Final production image: assemble the app for production use
+# -----------------------------------------------------------------------------
+FROM base AS production
+
+# Copy the virtual environment built in the 'build' stage
+COPY --from=build /venv /venv
+
+# Copy the complete application code
+# And set read & execute permissions for "other":
+COPY --chmod=755 . .
+
+# Install the package in editable mode (without additional dependency resolution)
+RUN uv pip install --no-deps -e. --no-cache-dir
+
+USER 31337:31337
