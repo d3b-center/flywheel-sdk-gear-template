@@ -1,2 +1,4 @@
-flywheel-gear-toolkit==0.6.10
-flywheel-sdk==16.19.0
+# Everything needed to run the tests locally (the image installs requirements_tool.txt and requirements_main.txt, not this file)
+-r requirements_tool.txt
+-r requirements_main.txt
+pytest==9.1.1
