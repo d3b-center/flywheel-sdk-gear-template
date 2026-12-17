@@ -10,8 +10,7 @@ updates:
       actions:
         update-types: [minor, patch]
 
-  # Moves a pinned FROM tag within its Python minor version, and refreshes @sha256: digests.
-  # Minor and major tag bumps are ignored so the Python version only changes by a deliberate edit.
+  # Refreshes the @sha256: digest on the FROM line; minor and major tag bumps are ignored.
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -22,9 +21,9 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       base-images:
-        update-types: [minor, patch]
+        update-types: [patch]
 
-  # Reads requirements.txt, requirements-dev.txt and pyproject.toml.
+  # Reads requirements*.txt. Use `uv` instead of `pip` when the gear has a uv.lock, never both.
   - package-ecosystem: pip
     directory: /
     schedule:
@@ -33,3 +32,12 @@ updates:
     groups:
       python-deps:
         update-types: [minor, patch]
+
+  # - package-ecosystem: uv
+  #   directory: /
+  #   schedule:
+  #     interval: weekly
+  #   open-pull-requests-limit: 5
+  #   groups:
+  #     python-deps:
+  #       update-types: [minor, patch]

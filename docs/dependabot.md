@@ -1,8 +1,8 @@
 # Dependabot
 
-Dependabot opens weekly pull requests that bump GitHub Actions versions, base images in `Dockerfile` `FROM` lines, and
-Python pins in `requirements.txt`, `requirements-dev.txt` and `pyproject.toml`. Minor and patch updates of one
-ecosystem arrive together as a single pull request; a major update gets its own.
+Dependabot opens weekly pull requests that bump GitHub Actions versions, the base image digest on `Dockerfile` `FROM`
+lines, and Python pins. Minor and patch updates of one ecosystem arrive together as a single pull request; a major
+update of a Python pin gets its own.
 
 ## Enable it on a gear
 
@@ -13,27 +13,43 @@ mkdir -p .github && cp templates/dependabot.yml .github/dependabot.yml
 ```
 
 Commit it to the gear's default branch. Delete an ecosystem block the gear does not use (a gear without a `Dockerfile`
-needs no `docker` block). In this repo the copy in `.github/dependabot.yml` differs from the template only in its first
-comment line.
+needs no `docker` block).
+
+## Python pins: `pip` or `uv`, never both
+
+| The gear has | Use | Dependabot bumps |
+| --- | --- | --- |
+| `requirements.txt` only | `pip` (the template's default) | the pins in `requirements*.txt` |
+| `pyproject.toml` and `uv.lock` | `uv` (commented out in the template: uncomment it, delete the `pip` block) | the pins in `pyproject.toml` and `uv.lock` |
+
+Dependabot's `pip` ecosystem does not update `uv.lock`, so a gear that keeps `uv.lock` as its source needs `uv`. This
+repo does, and its own `.github/dependabot.yml` has the `uv` block. In such a gear the requirements files that the image
+installs are exports of `pyproject.toml` and `uv.lock`, and Dependabot does not regenerate them. On a Dependabot `uv`
+pull request, run `pre-commit run pyproject_export --files pyproject.toml` on its branch (see
+[gear-code.md](gear-code.md)) and commit the regenerated `requirements.txt` and `requirements-dev.txt` before merging.
 
 ## Pin a base image by digest
 
-Dependabot refreshes a digest only when the `FROM` line has one. Pin the tag and its digest:
+Dependabot refreshes a digest only when the `FROM` line has one, so pin it first. Look up the digest of the tag (run
+`docker login` first if you get a 429):
 
 ```bash
-docker buildx imagetools inspect flywheel/python:3.12-wolfi-build | sed -n 's/^Digest: *//p'
+docker buildx imagetools inspect flywheel/python:3.12-wolfi-build | sed -n 's/^Digest: *sha256://p'
 ```
+
+and put it on the `FROM` line:
 
 ```dockerfile
-FROM flywheel/python:3.12-wolfi-build@sha256:<digest> AS base
+FROM flywheel/python:3.12-wolfi-build@sha256:<hex> AS base
 ```
 
-Each later bump rewrites both the tag and the digest. Without `@sha256:`, a moving tag is not pinned and gets no digest
-bump.
+Without `@sha256:`, the `docker` block opens no pull requests for this base image: Docker Hub has no `3.12.x` tags for
+`flywheel/python:3.12-wolfi-build`, and Dependabot only compares tags with the same suffix. This repo's own `Dockerfile`
+is not pinned by digest, so the `docker` block here has nothing to update until someone pins it.
 
 ## Python versions
 
 The config ignores major and minor tag bumps for `FROM` lines, so Dependabot never moves a base image from
 `python:3.12` to `3.13` on its own. Changing the Python minor version is a deliberate edit: change the `FROM` tag and
 `requires-python` in `pyproject.toml`, check that every pinned wheel exists for the new version, then rebuild and test.
-Dependabot then keeps patch updates and the digest current.
+Dependabot then refreshes the digest; there are no patch tags to move to today.
