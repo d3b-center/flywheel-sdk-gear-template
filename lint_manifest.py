@@ -1,6 +1,9 @@
 """Check manifest.json against the rules of the Flywheel gear specification that are broken most often.
 
-Usage: python lint_manifest.py [path/to/manifest.json]    (exit code 1 when anything is wrong)
+Usage: python lint_manifest.py [--required] [path/to/manifest.json]    (exit code 1 when anything is wrong)
+
+`--required` checks only what every gear repo must ship to be uploadable: a manifest.json that parses, with name, version
+(not 0.0.0), label, author, license, source, url and custom.flywheel.suite. The reusable workflow manifest-check.yml runs it.
 
 `flyw gear --validate manifest.json` runs the platform's own validator; run both before every build.
 """
@@ -24,6 +27,38 @@ REQUIRED_KEYS = (
 CONFIG_TYPES = ("string", "integer", "number", "boolean", "array")
 INPUT_BASES = ("file", "api-key", "context")
 CATEGORIES = ("analysis", "converter", "utility", "classifier", "qa")
+
+
+UPLOAD_KEYS = ("name", "version", "label", "author", "license", "source", "url")
+
+
+def lint_required(manifest: dict) -> list:
+    """Return one message per upload requirement the manifest breaks (a subset of what lint() checks)."""
+    errs = [
+        f"missing or empty key: {key}"
+        for key in UPLOAD_KEYS
+        if not manifest.get(key) or not isinstance(manifest[key], str)
+    ]
+    suite = manifest.get("custom", {}).get("flywheel", {}).get("suite")
+    if not suite or not isinstance(suite, str):
+        errs.append("missing or empty key: custom.flywheel.suite")
+    if manifest.get("version") == "0.0.0":
+        errs.append("version must not be 0.0.0")
+    return errs
+
+
+def check_file(path: str, required_only: bool = False) -> list:
+    """Load the manifest at path and return its problems; an unreadable or unparsable file is a problem too."""
+    try:
+        with open(path) as handle:
+            manifest = json.load(handle)
+    except OSError as err:
+        return [f"{path}: cannot read: {err.strerror}"]
+    except json.JSONDecodeError as err:
+        return [f"{path}: not valid JSON: {err}"]
+    if not isinstance(manifest, dict):
+        return [f"{path}: top level must be a JSON object"]
+    return (lint_required if required_only else lint)(manifest)
 
 
 def _lint_fields(manifest: dict) -> list:
@@ -99,7 +134,9 @@ def lint(manifest: dict) -> list:
 
 
 if __name__ == "__main__":
-    with open(sys.argv[1] if len(sys.argv) > 1 else "manifest.json") as handle:
-        problems = lint(json.load(handle))
+    args = [arg for arg in sys.argv[1:] if arg != "--required"]
+    problems = check_file(
+        args[0] if args else "manifest.json", "--required" in sys.argv[1:]
+    )
     print("\n".join(problems) or "manifest OK")
     sys.exit(bool(problems))

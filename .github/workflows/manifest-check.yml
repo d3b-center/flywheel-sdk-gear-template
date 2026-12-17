@@ -1,0 +1,25 @@
+# Reusable: a gear repo calls it with
+#   jobs:
+#     manifest:
+#       uses: d3b-center/flywheel-sdk-gear-template/.github/workflows/manifest-check.yml@main
+name: manifest-check
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # the checker lives in the template; always the current main
+      - uses: actions/checkout@v4
+        with:
+          repository: d3b-center/flywheel-sdk-gear-template
+          path: .gear-template
+          sparse-checkout: lint_manifest.py
+          sparse-checkout-cone-mode: false
+      - run: python3 .gear-template/lint_manifest.py --required manifest.json
