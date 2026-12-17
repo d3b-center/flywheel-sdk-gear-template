@@ -1,0 +1,43 @@
+# Copy this file to .github/dependabot.yml in a gear repo. See docs/dependabot.md.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  # Refreshes the @sha256: digest on the FROM line; minor and major tag bumps are ignored.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      base-images:
+        update-types: [patch]
+
+  # Reads requirements*.txt. Use `uv` instead of `pip` when the gear has a uv.lock, never both.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-deps:
+        update-types: [minor, patch]
+
+  # - package-ecosystem: uv
+  #   directory: /
+  #   schedule:
+  #     interval: weekly
+  #   open-pull-requests-limit: 5
+  #   groups:
+  #     python-deps:
+  #       update-types: [minor, patch]

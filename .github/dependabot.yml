@@ -1,0 +1,35 @@
+# Dependabot config for this repo, which uses uv.lock; templates/dependabot.yml is the copy-me version.
+version: 2
+updates:
+  # Watches the reusable workflows under .github/workflows/ once they exist.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  # Refreshes the @sha256: digest on the FROM line; minor and major tag bumps are ignored.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      base-images:
+        update-types: [patch]
+
+  # Reads pyproject.toml and uv.lock. Dependabot does not regenerate requirements*.txt: run the export before merging (docs/dependabot.md).
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-deps:
+        update-types: [minor, patch]
