@@ -2,8 +2,9 @@
 
 Usage: python lint_manifest.py [--required] [path/to/manifest.json]    (exit code 1 when anything is wrong)
 
-`--required` checks only what every gear repo must ship to be uploadable: a manifest.json that parses, with name, version
-(not 0.0.0), label, author, license, source, url and custom.flywheel.suite. The reusable workflow manifest-check.yml runs it.
+`--required` checks only what every gear repo must ship to be uploadable: a manifest.json that parses, with a valid name,
+version (not 0.0.0), label, description, author, license, source, url, config, inputs and custom.flywheel.suite. The
+reusable workflow manifest-check.yml runs it.
 
 `flyw gear --validate manifest.json` runs the platform's own validator; run both before every build.
 """
@@ -29,7 +30,18 @@ INPUT_BASES = ("file", "api-key", "context")
 CATEGORIES = ("analysis", "converter", "utility", "classifier", "qa")
 
 
-UPLOAD_KEYS = ("name", "version", "label", "author", "license", "source", "url")
+# the platform's manifest schema requires these top-level keys; config and inputs may be empty objects
+UPLOAD_KEYS = (
+    "name",
+    "version",
+    "label",
+    "description",
+    "author",
+    "license",
+    "source",
+    "url",
+)
+UPLOAD_OBJECTS = ("config", "inputs")
 
 
 def _problem(value, label: str):
@@ -41,6 +53,22 @@ def _problem(value, label: str):
     return None
 
 
+def _object_problem(value, label: str):
+    """Return the message for a required object that is absent or not an object, else None; {} is valid."""
+    if value is None:
+        return f"{label} is missing"
+    if not isinstance(value, dict):
+        return f"{label} must be an object"
+    return None
+
+
+def _name_problem(name):
+    """Return the message when a string name breaks the schema pattern, else None."""
+    if not re.fullmatch(r"[a-z0-9-]{1,100}", name):
+        return "name must match ^[a-z0-9-]+$ (max 100)"
+    return None
+
+
 def lint_required(manifest: dict) -> list:
     """Return one message per upload requirement the manifest breaks (a subset of what lint() checks)."""
     values = {key: manifest.get(key) for key in UPLOAD_KEYS}
@@ -49,6 +77,12 @@ def lint_required(manifest: dict) -> list:
         node = node.get(level) if isinstance(node, dict) else None
     values["custom.flywheel.suite"] = node
     errs = [m for label, v in values.items() if (m := _problem(v, label))]
+    errs += [
+        m for key in UPLOAD_OBJECTS if (m := _object_problem(manifest.get(key), key))
+    ]
+    name = values["name"]
+    if isinstance(name, str) and name.strip() and (m := _name_problem(name)):
+        errs.append(m)
     version = values["version"]
     # a bare placeholder only: 0.0.0-rc1 is a real prerelease
     if isinstance(version, str) and version.strip().removeprefix("v") == "0.0.0":
@@ -68,8 +102,10 @@ def check_file(path: str, required_only: bool = False) -> list:
         return [f"{path}: cannot read: {err.strerror}"]
     except json.JSONDecodeError as err:
         return [f"{path}: not valid JSON: {err}"]
-    except ValueError as err:  # UnicodeDecodeError: the file is not UTF-8
+    except UnicodeDecodeError as err:
         return [f"{path}: not valid UTF-8 text: {err}"]
+    except ValueError as err:  # e.g. an integer with more than 4300 digits
+        return [f"{path}: not valid JSON: {err}"]
     if not isinstance(manifest, dict):
         return [f"{path}: top level must be a JSON object"]
     return [
@@ -79,8 +115,8 @@ def check_file(path: str, required_only: bool = False) -> list:
 
 def _lint_fields(manifest: dict) -> list:
     errs = [f"missing key: {key}" for key in REQUIRED_KEYS if key not in manifest]
-    if not re.fullmatch(r"[a-z0-9-]{1,100}", manifest.get("name", "")):
-        errs.append("name must match ^[a-z0-9-]+$ (max 100)")
+    if message := _name_problem(manifest.get("name", "")):
+        errs.append(message)
     errs += [
         f"{key} longer than 100 chars"
         for key in ("label", "author", "version", "maintainer")

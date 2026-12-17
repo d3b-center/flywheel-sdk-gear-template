@@ -3,8 +3,10 @@
 `.github/workflows/manifest-check.yml` is a reusable workflow that fails when a gear repository's root `manifest.json`
 
 - is missing or is not valid JSON (for a syntax error the message names the line and column),
-- lacks `name`, `version`, `label`, `author`, `license`, `source`, `url` or `custom.flywheel.suite`, or has one
-  empty or not a string,
+- lacks `name`, `version`, `label`, `description`, `author`, `license`, `source`, `url`, `config`, `inputs` or
+  `custom.flywheel.suite`, has a string one empty or not a string, or has `config` or `inputs` that is not an object
+  (`{}` is valid for both),
+- has a `name` other than lowercase letters, digits and `-` (at most 100 characters),
 - has version `0.0.0` (also written `v0.0.0`; a prerelease such as `0.0.0-rc1` is accepted).
 
 Add this to `.github/workflows/manifest.yml` in the gear repository:

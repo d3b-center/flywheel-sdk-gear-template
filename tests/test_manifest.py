@@ -48,6 +48,9 @@ GEAR = {
     "name": "d3b-x",
     "version": "1.2.3",
     "label": "X",
+    "description": "Does X.",
+    "config": {},
+    "inputs": {},
     "author": "A",
     "license": "MIT",
     "source": "https://github.com/d3b-center/fw-x",
@@ -72,6 +75,12 @@ def test_required_rejects_unparsable_json(tmp_path):
     assert "not valid JSON" in error and "line 4" in error
 
 
+def test_required_rejects_an_integer_json_cannot_parse(tmp_path):
+    huge = '{"name": "d3b-x", "version": ' + "1" * 5000 + "}"
+    (error,) = _required(tmp_path, huge)
+    assert error.startswith("not valid JSON")
+
+
 def test_required_rejects_a_missing_manifest(tmp_path):
     (error,) = check_file(str(tmp_path / "manifest.json"), required_only=True)
     assert "cannot read" in error
@@ -93,7 +102,8 @@ def test_required_rejects_a_top_level_that_is_not_an_object(tmp_path, top):
 
 
 @pytest.mark.parametrize(
-    "key", ["name", "version", "label", "author", "license", "source", "url"]
+    "key",
+    ["name", "version", "label", "description", "author", "license", "source", "url"],
 )
 @pytest.mark.parametrize("how", ["missing", "empty", "blank"])
 def test_required_names_each_missing_field(tmp_path, key, how):
@@ -101,6 +111,22 @@ def test_required_names_each_missing_field(tmp_path, key, how):
     if how != "missing":
         manifest[key] = "" if how == "empty" else "  "
     assert _required(tmp_path, manifest) == [f"{key} is missing or empty"]
+
+
+@pytest.mark.parametrize("key", ["config", "inputs"])
+def test_required_wants_config_and_inputs_but_accepts_them_empty(tmp_path, key):
+    missing = {k: v for k, v in GEAR.items() if k != key}
+    assert _required(tmp_path, missing) == [f"{key} is missing"]
+    assert _required(tmp_path, {**GEAR, key: None}) == [f"{key} is missing"]
+    assert _required(tmp_path, {**GEAR, key: []}) == [f"{key} must be an object"]
+    assert _required(tmp_path, {**GEAR, key: {}}) == []
+
+
+@pytest.mark.parametrize("name", ["My_Gear", "has spaces", "UPPER", "a" * 101])
+def test_required_rejects_a_name_the_schema_pattern_forbids(tmp_path, name):
+    assert _required(tmp_path, {**GEAR, "name": name}) == [
+        "name must match ^[a-z0-9-]+$ (max 100)"
+    ]
 
 
 @pytest.mark.parametrize("value", [1.2, 3, True, ["1.0.0"], {"a": 1}])
