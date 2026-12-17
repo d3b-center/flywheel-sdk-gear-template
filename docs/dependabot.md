@@ -55,10 +55,13 @@ is not pinned by digest, so the `docker` block here has nothing to update until 
 The config ignores major and minor tag bumps for `FROM` lines, so Dependabot never moves a base image from
 `python:3.12` to `3.13` on its own. Changing the Python minor version is a deliberate edit, made in one change:
 
-1. Change the `FROM` tag together with its `@sha256:` digest (look up the digest of the new tag with the command above:
-   Docker ignores the tag when a digest is present, so the old digest keeps building the old image), `requires-python`
-   in `pyproject.toml` and `environment.PYTHONPATH` in `manifest.json` (`/venv/lib/python3.12/site-packages`): they must
-   all name the same version.
+1. Change every place that names the Python minor version, so that they all agree:
+   - the `FROM` tag in `Dockerfile`, together with its `@sha256:` digest (look up the digest of the new tag with the
+     command above: Docker ignores the tag when a digest is present, so the old digest keeps building the old image);
+   - `requires-python` in `pyproject.toml`;
+   - `environment.PYTHONPATH` in `manifest.json` (`/venv/lib/python3.12/site-packages`);
+   - the CI variable `PYVER` in `.gitlab-ci.yml`;
+   - `uv venv --python 3.12` in `CONTRIBUTING.md`.
 2. Run `pre-commit run pyproject_export --files pyproject.toml`. It runs `uv lock`, which fails if a pinned package has
    no release for the new version, and re-exports the requirements files.
 3. Rebuild the image and run the tests.
