@@ -116,6 +116,8 @@ def check_file(path: str, required_only: bool = False) -> list:
         return [f"{path}: not valid UTF-8 text: {err}"]
     except ValueError as err:  # e.g. an integer with more than 4300 digits
         return [f"{path}: not valid JSON: {err}"]
+    except RecursionError:
+        return [f"{path}: not valid JSON: nested too deeply"]
     if not isinstance(manifest, dict):
         return [f"{path}: top level must be a JSON object"]
     return [

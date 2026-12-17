@@ -81,6 +81,13 @@ def test_required_rejects_an_integer_json_cannot_parse(tmp_path):
     assert error.startswith("not valid JSON")
 
 
+def test_required_rejects_json_nested_too_deeply(tmp_path):
+    path = _write(tmp_path, "[" * 100_000)
+    assert check_file(path, required_only=True) == [
+        f"{path}: not valid JSON: nested too deeply"
+    ]
+
+
 def test_required_rejects_a_missing_manifest(tmp_path):
     (error,) = check_file(str(tmp_path / "manifest.json"), required_only=True)
     assert "cannot read" in error
