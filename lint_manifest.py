@@ -32,33 +32,49 @@ CATEGORIES = ("analysis", "converter", "utility", "classifier", "qa")
 UPLOAD_KEYS = ("name", "version", "label", "author", "license", "source", "url")
 
 
+def _problem(value, label: str):
+    """Return the message for a required string value that is absent, blank or not a string, else None."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return f"{label} is missing or empty"
+    if not isinstance(value, str):
+        return f"{label} must be a string"
+    return None
+
+
 def lint_required(manifest: dict) -> list:
     """Return one message per upload requirement the manifest breaks (a subset of what lint() checks)."""
-    errs = [
-        f"missing or empty key: {key}"
-        for key in UPLOAD_KEYS
-        if not manifest.get(key) or not isinstance(manifest[key], str)
-    ]
-    suite = manifest.get("custom", {}).get("flywheel", {}).get("suite")
-    if not suite or not isinstance(suite, str):
-        errs.append("missing or empty key: custom.flywheel.suite")
-    if manifest.get("version") == "0.0.0":
+    values = {key: manifest.get(key) for key in UPLOAD_KEYS}
+    node = manifest
+    for level in ("custom", "flywheel", "suite"):
+        node = node.get(level) if isinstance(node, dict) else None
+    values["custom.flywheel.suite"] = node
+    errs = [m for label, v in values.items() if (m := _problem(v, label))]
+    version = values["version"]
+    # a bare placeholder only: 0.0.0-rc1 is a real prerelease
+    if isinstance(version, str) and version.strip().removeprefix("v") == "0.0.0":
         errs.append("version must not be 0.0.0")
     return errs
 
 
 def check_file(path: str, required_only: bool = False) -> list:
-    """Load the manifest at path and return its problems; an unreadable or unparsable file is a problem too."""
+    """Load the manifest at path and return its problems, each prefixed with the path.
+
+    An unreadable or unparsable file is a problem too.
+    """
     try:
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             manifest = json.load(handle)
     except OSError as err:
         return [f"{path}: cannot read: {err.strerror}"]
     except json.JSONDecodeError as err:
         return [f"{path}: not valid JSON: {err}"]
+    except ValueError as err:  # UnicodeDecodeError: the file is not UTF-8
+        return [f"{path}: not valid UTF-8 text: {err}"]
     if not isinstance(manifest, dict):
         return [f"{path}: top level must be a JSON object"]
-    return (lint_required if required_only else lint)(manifest)
+    return [
+        f"{path}: {m}" for m in (lint_required if required_only else lint)(manifest)
+    ]
 
 
 def _lint_fields(manifest: dict) -> list:
@@ -133,10 +149,14 @@ def lint(manifest: dict) -> list:
     )
 
 
-if __name__ == "__main__":
-    args = [arg for arg in sys.argv[1:] if arg != "--required"]
+def main(argv: list) -> int:
+    args = [arg for arg in argv if arg != "--required"]
     problems = check_file(
-        args[0] if args else "manifest.json", "--required" in sys.argv[1:]
+        args[0] if args else "manifest.json", required_only="--required" in argv
     )
     print("\n".join(problems) or "manifest OK")
-    sys.exit(bool(problems))
+    return int(bool(problems))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

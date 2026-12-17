@@ -2,9 +2,10 @@
 
 `.github/workflows/manifest-check.yml` is a reusable workflow that fails when a gear repository's root `manifest.json`
 
-- is missing or is not valid JSON (the error names the line),
-- lacks `name`, `version`, `label`, `author`, `license`, `source`, `url` or `custom.flywheel.suite`, or has one empty,
-- has version `0.0.0`.
+- is missing or is not valid JSON (for a syntax error the message names the line and column),
+- lacks `name`, `version`, `label`, `author`, `license`, `source`, `url` or `custom.flywheel.suite`, or has one
+  empty or not a string,
+- has version `0.0.0` (also written `v0.0.0`; a prerelease such as `0.0.0-rc1` is accepted).
 
 Add this to `.github/workflows/manifest.yml` in the gear repository:
 
@@ -12,6 +13,8 @@ Add this to `.github/workflows/manifest.yml` in the gear repository:
 on: [push, pull_request]
 jobs:
   manifest:
+    permissions:
+      contents: read
     uses: d3b-center/flywheel-sdk-gear-template/.github/workflows/manifest-check.yml@main
 ```
 
