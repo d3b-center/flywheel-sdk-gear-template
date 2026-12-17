@@ -11,7 +11,7 @@ keywords = [
 ]
 classifiers = ["Topic :: Scientific/Engineering"]
 dependencies = [
-    "flywheel-sdk>=22,<23",
+    "flywheel-sdk>=22,<24",
     "fw-gear>=0.3.0,<0.4",
 ]
 
