@@ -41,7 +41,7 @@ ARCHIVES = (".zip", ".tar", ".tgz", ".gz", ".bz2", ".xz", ".7z", ".rar")
 TIFF = (".tif", ".tiff")
 
 # The SDK documents a key as `<site>.<domain>:<token>`, e.g. `flywheel.Client("chop.flywheel.io:...")`; self-hosted
-# sites may add a port and deployments often prefix the host (`FW_chop.flywheel.io:...`). On a `.flywheel.io` host any
+# sites may add a port and the SDK's `__force_insecure` segment (`host:port:__force_insecure:<key>`), and deployments often prefix the host (`FW_chop.flywheel.io:...`). On a `.flywheel.io` host any
 # 20+ character token is a key. On any other host the token must mix letters and digits, so that
 # `module.attr:some_long_identifier` does not match. Bare-IP and `localhost` hosts are not detected.
 _HOST = rb"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"
@@ -49,11 +49,11 @@ _TOKEN = rb"[A-Za-z0-9_-]{20,}"
 KEY = re.compile(
     rb"(?<![\w./-])(?:"
     + _HOST
-    + rb"\.(?i:flywheel\.io)(?::\d{1,5})?:"
+    + rb"\.(?i:flywheel\.io)(?::\d{1,5})?(?::__force_insecure)?:"
     + _TOKEN
     + rb"|"
     + _HOST
-    + rb"\.[A-Za-z]{2,10}(?::\d{1,5})?:(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])"
+    + rb"\.[A-Za-z]{2,10}(?::\d{1,5})?(?::__force_insecure)?:(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])"
     + _TOKEN
     + rb")(?![\w-])"
 )
@@ -74,9 +74,8 @@ def allowed_globs() -> list[str]:
         return []
     globs = [s for line in lines if (s := line.strip()) and not s.startswith("#")]
     for g in globs:
-        if set(g) == {
-            "*"
-        }:  # fnmatch's `*` also crosses `/`, so this matches every path
+        # fnmatch's `*` also crosses `/`, so an entry of only `*` and `?` with a `*` matches every path
+        if "*" in g and set(g) <= {"*", "?"}:
             print(
                 f"{ALLOW_FILE}: entry {g!a} matches every path; list the paths to skip",
                 file=sys.stderr,
@@ -94,7 +93,7 @@ def name_rule(path: str, size: int) -> str | None:
     if name.endswith(ARCHIVES):
         return "archive"
     if (
-        path == "config.json"
+        path.lower() == "config.json"
         or name == ".env"
         or name.endswith(".pem")
         or name.startswith("id_rsa")

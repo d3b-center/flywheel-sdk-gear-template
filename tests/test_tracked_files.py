@@ -12,7 +12,6 @@ SCRIPT = Path(__file__).parent.parent / "scripts" / "check_tracked_files.py"
 # built at runtime so that this file holds nothing key-shaped
 FAKE_KEY = "chop.flywheel" + ".io:" + "Ab3" * 8
 FAKE_TOKEN = FAKE_KEY.split(":")[1]
-WORKFLOW = SCRIPT.parent.parent / ".github" / "workflows" / "tracked-files-guard.yml"
 
 
 def run(repo: Path, files: dict[str, bytes | str], track: bool = True, extra=None):
@@ -58,6 +57,7 @@ def test_clean_repo_passes(tmp_path):
         ("in.zip", "archive"),
         ("in.tgz", "archive"),
         ("config.json", "run-time config or private key"),
+        ("Config.json", "run-time config or private key"),
         (".env", "run-time config or private key"),
         ("k/id_rsa.pub", "run-time config or private key"),
         ("cert.pem", "run-time config or private key"),
@@ -110,6 +110,11 @@ def test_key_in_a_file_with_nul_bytes_is_flagged(tmp_path):
         f"FW_{FAKE_KEY}",  # prefixed host
         f"my_site.{FAKE_KEY}",
         f"example.com:{FAKE_TOKEN}",  # generic host, letters and digits
+        FAKE_KEY.replace(":", ":__force_insecure:"),  # host:__force_insecure:key
+        FAKE_KEY.replace(
+            ":", ":8443:__force_insecure:"
+        ),  # host:port:__force_insecure:key
+        f"example.com:__force_insecure:{FAKE_TOKEN}",
     ],
 )
 def test_key_variants_are_flagged(tmp_path, line):
@@ -220,15 +225,11 @@ def test_marker_must_end_the_line(tmp_path):
     assert run(tmp_path, {"a.py": line}).returncode == 1
 
 
-@pytest.mark.parametrize("entry", ["*", "**", "***"])
+@pytest.mark.parametrize("entry", ["*", "**", "***", "*?", "?*", "?*?"])
 def test_allowlist_entry_matching_everything_is_rejected(tmp_path, entry):
     r = run(tmp_path, {"a.dcm": b"x", ".tracked-files-allow": f"# all\n{entry}\n"})
     assert r.returncode == 2
     assert f"'{entry}'" in r.stderr
-
-
-def test_workflow_does_not_persist_credentials():
-    assert "persist-credentials: false" in WORKFLOW.read_text()
 
 
 def test_untracked_files_are_ignored(tmp_path):

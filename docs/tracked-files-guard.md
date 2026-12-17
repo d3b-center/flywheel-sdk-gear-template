@@ -9,7 +9,7 @@ and the rule, never the matched text.
 | Imaging data | `.dcm`, `.dicom`, `.ima`, `.nii`, `.nii.gz`, `.mgz`, `.mgh`, `.mha`, `.mhd`, `.nrrd`, `.nhdr`, `.svs`, `.ndpi`, `.scn`, `.mrxs`; `.tif`/`.tiff` over 1 MB |
 | Archive | `.zip`, `.tar`, `.tgz`, `.gz`, `.bz2`, `.xz`, `.7z`, `.rar` |
 | Run-time config | `config.json` at the repo root, `.env`, `*.pem`, `id_rsa*` |
-| Flywheel API key | `<site>.<domain>[:<port>]:<token>` in any tracked file, binary or text; on a `.flywheel.io` host any token of 20+ characters of `A-Z a-z 0-9 _ -`, on any other host the token must also mix letters and digits |
+| Flywheel API key | `<site>.<domain>[:<port>][:__force_insecure]:<token>` in any tracked file, binary or text; on a `.flywheel.io` host any token of 20+ characters of `A-Z a-z 0-9 _ -`, on any other host the token must also mix letters and digits |
 | Not scanned | A file over 5 MB (other than one already named above) is reported as `<path>: not scanned (over 5 MB)`; opt it out in the allowlist if it is meant to be tracked |
 | Unreadable | A tracked file that cannot be read is reported as `<path>: unreadable` |
 
@@ -57,7 +57,8 @@ jobs:
 
 Globs use Python's `fnmatch` on the path as `git ls-files` prints it (relative to the repo root, `/` separators, case
 sensitive). `*` and `?` also match `/`; `[abc]` is a character class; there is no `**` special case and no negation.
-An entry made only of `*` is rejected (exit status 2), because it would disable every rule.
+An entry made only of `*` and `?` that contains a `*` (`*`, `**`, `*?`, `?*`) is rejected (exit status 2), because it
+would match every path and disable every rule.
 
 | Entry | Skips |
 | --- | --- |
