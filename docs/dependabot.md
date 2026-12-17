@@ -1,8 +1,9 @@
 # Dependabot
 
 Dependabot opens weekly pull requests that bump GitHub Actions versions, the base image digest on `Dockerfile` `FROM`
-lines, and Python pins. Minor and patch updates of one ecosystem arrive together as a single pull request; a major
-update of a Python pin gets its own.
+lines, and Python pins. For `github-actions` and `uv` or `pip`, minor and patch updates arrive together in one weekly
+pull request, and a major update gets its own. For `docker`, only patch updates are grouped and minor and major tag
+bumps are ignored; per Dependabot's options reference, an update that matches no group is opened on its own.
 
 ## Enable it on a gear
 
