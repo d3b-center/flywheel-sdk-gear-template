@@ -225,11 +225,21 @@ def test_marker_must_end_the_line(tmp_path):
     assert run(tmp_path, {"a.py": line}).returncode == 1
 
 
-@pytest.mark.parametrize("entry", ["*", "**", "***", "*?", "?*", "?*?"])
+@pytest.mark.parametrize(
+    "entry", ["*", "**", "***", "*?", "?*", "?*?", "[!x]*", "*[!/]"]
+)
 def test_allowlist_entry_matching_everything_is_rejected(tmp_path, entry):
     r = run(tmp_path, {"a.dcm": b"x", ".tracked-files-allow": f"# all\n{entry}\n"})
     assert r.returncode == 2
     assert f"'{entry}'" in r.stderr
+
+
+def test_bracket_allowlist_entry_that_is_not_everything_is_accepted(tmp_path):
+    files = {
+        "tests/data/a1.dcm": b"x",
+        ".tracked-files-allow": "tests/data/[ab]*.dcm\n",
+    }
+    assert run(tmp_path, files).returncode == 0
 
 
 def test_untracked_files_are_ignored(tmp_path):

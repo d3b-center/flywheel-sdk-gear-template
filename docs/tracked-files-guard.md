@@ -56,9 +56,9 @@ jobs:
   on the line; a marker earlier in the line, or inside a string, does not count.
 
 Globs use Python's `fnmatch` on the path as `git ls-files` prints it (relative to the repo root, `/` separators, case
-sensitive). `*` and `?` also match `/`; `[abc]` is a character class; there is no `**` special case and no negation.
-An entry made only of `*` and `?` that contains a `*` (`*`, `**`, `*?`, `?*`) is rejected (exit status 2), because it
-would match every path and disable every rule.
+sensitive). `*` and `?` also match `/`; bracket classes (`[abc]`, `[!x]`) work; there is no `**` special case.
+An entry that would match every path (`*`, `**`, `*?`, `?*`, `[!x]*`, `*[!/]`) is rejected with exit status 2, because
+it would disable every rule. The check tries the entry against a handful of typical paths and rejects it if all match.
 
 | Entry | Skips |
 | --- | --- |

@@ -59,6 +59,10 @@ KEY = re.compile(
 )
 
 
+# An allowlist entry matching all of these would switch every rule off.
+PROBES = ("abc", "012", "a.b", "a/b", "a/b/c.d", ".hidden", "config.json", "a.dcm")
+
+
 def tracked() -> list[str]:
     out = subprocess.run(
         ["git", "ls-files", "-z"], check=True, capture_output=True
@@ -74,8 +78,7 @@ def allowed_globs() -> list[str]:
         return []
     globs = [s for line in lines if (s := line.strip()) and not s.startswith("#")]
     for g in globs:
-        # fnmatch's `*` also crosses `/`, so an entry of only `*` and `?` with a `*` matches every path
-        if "*" in g and set(g) <= {"*", "?"}:
+        if all(fnmatch.fnmatch(p, g) for p in PROBES):
             print(
                 f"{ALLOW_FILE}: entry {g!a} matches every path; list the paths to skip",
                 file=sys.stderr,
