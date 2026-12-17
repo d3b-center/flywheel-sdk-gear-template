@@ -2,7 +2,9 @@
 
 The version lives in `manifest.json`. The image tag in the manifest, the top released heading of `CHANGELOG.md` and the
 git tag are derived from it by `scripts/version.py`. Gears must read their version from the manifest (or this script's
-output): the package is copied into the image, not pip-installed, so package metadata always reports the default.
+output). Gears built from older templates copy the package into the image without installing it, so a package
+metadata lookup returns the default version. In this template the package is installed editable, so its metadata comes
+from `pyproject.toml`, which `bump` keeps in step with the manifest.
 
 ## Set up
 

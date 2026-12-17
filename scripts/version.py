@@ -37,6 +37,9 @@ def _write(path, text):
     try:
         with open(tmp, "w", encoding="utf-8", newline="") as fh:
             fh.write(text)
+        os.chmod(
+            tmp, os.stat(path).st_mode & 0o7777
+        )  # keep the target's mode (e.g. 0755)
         os.replace(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -55,8 +58,12 @@ def _manifest(root):
     return text, data, version
 
 
+MISSING_IMAGE = "manifest.json: custom.gear-builder.image is missing"
+
+
 def _image(data):
-    return data.get("custom", {}).get("gear-builder", {}).get("image")
+    image = data.get("custom", {}).get("gear-builder", {}).get("image")
+    return image if isinstance(image, str) else None
 
 
 def _pyproject_name(root):
@@ -72,7 +79,9 @@ def check(root, tag=None):
     if version == "0.0.0":
         problems.append("manifest.json: version is still 0.0.0")
     image = _image(data)
-    if image is not None and image.rpartition(":")[2] != version:
+    if image is None:
+        problems.append(MISSING_IMAGE)
+    elif image.rpartition(":")[2] != version:
         problems.append(f"manifest.json: image {image!r} does not end in :{version}")
     pyproject = root / "pyproject.toml"
     if pyproject.is_file():
@@ -128,17 +137,18 @@ def _manifest_text(text, data, old, new):
         "manifest.json",
     )
     image = _image(data)
-    if image is not None:
-        if image.rpartition(":")[2] != old:
-            raise VersionError(f"manifest.json: image {image!r} does not end in :{old}")
-        start = re.search(r'"gear-builder"\s*:\s*\{', out).end()
-        tail = _sub(
-            r'^(\s*"image"\s*:\s*"[^"]*:)' + re.escape(old) + '"',
-            rf'\g<1>{new}"',
-            out[start:],
-            "manifest.json image",
-        )
-        out = out[:start] + tail
+    if image is None:
+        raise VersionError(MISSING_IMAGE)
+    if image.rpartition(":")[2] != old:
+        raise VersionError(f"manifest.json: image {image!r} does not end in :{old}")
+    start = re.search(r'"gear-builder"\s*:\s*\{', out).end()
+    tail = _sub(
+        r'^(\s*"image"\s*:\s*"[^"]*:)' + re.escape(old) + '"',
+        rf'\g<1>{new}"',
+        out[start:],
+        "manifest.json image",
+    )
+    out = out[:start] + tail
     return out
 
 

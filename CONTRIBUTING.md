@@ -115,7 +115,10 @@ and that's what the release pipeline scrapes to build the release notes.
 
 #### Release notes are auto-generated
 
-You don't need to maintain a release notes file. When a release pipeline runs, the
+Gears keep a hand-written `CHANGELOG.md`, as described in [docs/release.md](docs/release.md); it is separate from
+the generated notes below.
+
+You don't need to maintain the generated release notes. When a release pipeline runs, the
 `release:mr` job in [qa-ci](https://gitlab.com/flywheel-io/tools/etc/qa-ci) walks every
 commit between the last tag and `HEAD`, extracts the commit title and any `GEAR-XXXX` /
 `FLYW-XXXX` Jira keys, and writes the changelog into the release MR description. That

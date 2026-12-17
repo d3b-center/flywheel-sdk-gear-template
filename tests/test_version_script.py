@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -183,6 +184,27 @@ def test_first_release_without_released_heading(tmp_path):
     )
     assert v.bump(root, "minor") == "0.1.0"
     assert v.check(root) == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="needs POSIX file modes")
+def test_bump_keeps_file_mode(tmp_path):
+    root = make(tmp_path, extra=True)
+    (root / "manifest.json").chmod(0o755)
+    v.bump(root, "patch")
+    assert (root / "manifest.json").stat().st_mode & 0o7777 == 0o755
+    assert (root / "CHANGELOG.md").stat().st_mode & 0o7777 == 0o644
+
+
+def test_missing_image_is_reported_and_refused(tmp_path):
+    root = make(tmp_path)
+    (root / "manifest.json").write_text(
+        json.dumps({"name": "g", "version": "1.2.3", "custom": {}}, indent=2) + "\n"
+    )
+    assert v.check(root) == [v.MISSING_IMAGE]
+    before = snapshot(root)
+    with pytest.raises(v.VersionError, match="image is missing"):
+        v.bump(root, "patch")
+    assert snapshot(root) == before
 
 
 def test_unreleased_heading_at_end_of_file(tmp_path):
