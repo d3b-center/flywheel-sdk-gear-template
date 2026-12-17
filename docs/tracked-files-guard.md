@@ -9,7 +9,16 @@ and the rule, never the matched text.
 | Imaging data | `.dcm`, `.dicom`, `.ima`, `.nii`, `.nii.gz`, `.mgz`, `.mgh`, `.mha`, `.mhd`, `.nrrd`, `.nhdr`, `.svs`, `.ndpi`, `.scn`, `.mrxs`; `.tif`/`.tiff` over 1 MB |
 | Archive | `.zip`, `.tar`, `.tgz`, `.gz`, `.bz2`, `.xz`, `.7z`, `.rar` |
 | Run-time config | `config.json` at the repo root, `.env`, `*.pem`, `id_rsa*` |
-| Flywheel API key | `<site>.<domain>[:<port>]:<token>` (letters and digits, 20+ characters) in a text file; binary files are judged by name only |
+| Flywheel API key | `<site>.<domain>[:<port>]:<token>` in any tracked file, binary or text; on a `.flywheel.io` host any token of 20+ characters of `A-Z a-z 0-9 _ -`, on any other host the token must also mix letters and digits |
+| Not scanned | A file over 5 MB (other than one already named above) is reported as `<path>: not scanned (over 5 MB)`; opt it out in the allowlist if it is meant to be tracked |
+| Unreadable | A tracked file that cannot be read is reported as `<path>: unreadable` |
+
+File extensions and names are compared case-insensitively. Name rules apply even to a tracked file that is missing from
+disk or is a dangling symlink. A tracked directory symlink or submodule is not read for keys.
+
+The key pattern allows a host prefix such as `FW_chop.flywheel.io:...` and `_` in host labels. It does not detect a
+bare-IP or `localhost` host (`127.0.0.1:...`);
+[gitleaks](https://github.com/gitleaks/gitleaks) is the backstop for those.
 
 A key that was ever committed is compromised: revoke it in Flywheel, then remove it.
 
@@ -28,14 +37,37 @@ jobs:
     uses: d3b-center/flywheel-sdk-gear-template/.github/workflows/tracked-files-guard.yml@main
 ```
 
-The workflow takes no secrets. Its optional `ref` input picks the template ref the script is fetched from (default
-`main`).
+The workflow takes no secrets. It downloads the script from the template at its optional `ref` input (default `main`, so
+callers get fixes). To pin the script, pass a commit sha:
+
+```yaml
+jobs:
+  guard:
+    uses: d3b-center/flywheel-sdk-gear-template/.github/workflows/tracked-files-guard.yml@main
+    with:
+      ref: <commit sha>
+```
 
 ## Opt out
 
-- A test fixture: list path globs, one per line (`#` comments), in `.tracked-files-allow` at the repo root. Listed paths
-  are skipped by every rule.
-- A single line that looks like a key but is not: end it with `# keyguard: allow`.
+- A path: a gear that needs to track a fixture creates `.tracked-files-allow` at its repo root (the template does not
+  ship one). One glob per line, blank lines and `#` comments ignored. Listed paths are skipped by every rule.
+- A single line that looks like a key but is not: end it with `# keyguard: allow`. The marker must be the last thing
+  on the line; a marker earlier in the line, or inside a string, does not count.
+
+Globs use Python's `fnmatch` on the path as `git ls-files` prints it (relative to the repo root, `/` separators, case
+sensitive). `*` and `?` also match `/`; `[abc]` is a character class; there is no `**` special case and no negation.
+An entry made only of `*` is rejected (exit status 2), because it would disable every rule.
+
+| Entry | Skips |
+| --- | --- |
+| `tests/data/*` | everything under `tests/data/`, including `tests/data/sub/x.dcm` |
+| `tests/fixtures/x.dcm` | that one file |
+| `*.dcm` | every `.dcm` file at any depth, including `a/b/c/x.dcm` |
+| `**/*.dcm` | `.dcm` files in a subdirectory only; a root `x.dcm` is not skipped |
+| `/tests/data/*` | nothing (a leading `/` never matches) |
+| `tests/data/` | nothing (a trailing `/` never matches a file) |
+| `!keep` | nothing but a file literally named `!keep` |
 
 ## Secret scanning on commit
 
