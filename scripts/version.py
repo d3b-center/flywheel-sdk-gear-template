@@ -9,6 +9,7 @@ Run from the gear's root, or pass --root after the subcommand.
 import argparse
 import datetime
 import json
+import os
 import re
 import sys
 import tomllib
@@ -31,8 +32,15 @@ def _read(path):
 
 
 def _write(path, text):
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
+    """Replace path in one step: write a temp file next to it, then rename it over the target."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _manifest(root):
@@ -64,7 +72,7 @@ def check(root, tag=None):
     if version == "0.0.0":
         problems.append("manifest.json: version is still 0.0.0")
     image = _image(data)
-    if image is not None and image.rpartition(":")[2].removeprefix("v") != version:
+    if image is not None and image.rpartition(":")[2] != version:
         problems.append(f"manifest.json: image {image!r} does not end in :{version}")
     pyproject = root / "pyproject.toml"
     if pyproject.is_file():
@@ -121,11 +129,11 @@ def _manifest_text(text, data, old, new):
     )
     image = _image(data)
     if image is not None:
-        if image.rpartition(":")[2].removeprefix("v") != old:
+        if image.rpartition(":")[2] != old:
             raise VersionError(f"manifest.json: image {image!r} does not end in :{old}")
         start = re.search(r'"gear-builder"\s*:\s*\{', out).end()
         tail = _sub(
-            r'^(\s*"image"\s*:\s*"[^"]*:v?)' + re.escape(old) + '"',
+            r'^(\s*"image"\s*:\s*"[^"]*:)' + re.escape(old) + '"',
             rf'\g<1>{new}"',
             out[start:],
             "manifest.json image",
@@ -184,6 +192,12 @@ def bump(root, part):
     log = root / "CHANGELOG.md"
     if not log.is_file():
         raise VersionError("CHANGELOG.md: missing, copy CHANGELOG.md.template first")
+    log_text = _read(log)
+    top = RELEASED.search(log_text)
+    if top and top.group(1) != old:
+        raise VersionError(
+            f"CHANGELOG.md: top release {top.group(1)} != manifest {old}; fix them first"
+        )
     # Compute every new text first; write only when all of them succeeded.
     changes = {
         root / "manifest.json": (
@@ -191,7 +205,6 @@ def bump(root, part):
             _manifest_text(manifest_text, data, old, new),
         )
     }
-    log_text = _read(log)
     changes[log] = (log_text, _changelog_text(log_text, new))
     pyproject = root / "pyproject.toml"
     if pyproject.is_file():

@@ -94,14 +94,14 @@ def test_check_catches_stale_image_pyproject_and_lock(tmp_path):
     ]
 
 
-def test_check_accepts_v_prefixed_image_tag(tmp_path):
+def test_check_reports_v_prefixed_image_tag(tmp_path):
     root = make(tmp_path)
     (root / "manifest.json").write_text(
         (root / "manifest.json").read_text().replace("g:1.2.3", "g:v1.2.3")
     )
-    assert v.check(root) == []
-    v.bump(root, "patch")
-    assert '"reg/g:v1.2.4"' in (root / "manifest.json").read_text()
+    assert [p.split(":")[0] for p in v.check(root)] == ["manifest.json"]
+    with pytest.raises(v.VersionError, match="image"):
+        v.bump(root, "patch")
 
 
 def test_bump_only_touches_the_image_field(tmp_path):
@@ -153,17 +153,36 @@ def test_bump_refuses_existing_heading(tmp_path):
 def test_failed_write_restores_files(tmp_path, monkeypatch):
     root = make(tmp_path, extra=True)
     before = snapshot(root)
-    real = v._write
+    real = v.os.replace
 
-    def failing(path, text):
-        if path.name == "uv.lock":
+    def failing(src, dst):
+        if (
+            Path(dst).name == "uv.lock"
+        ):  # the last file: the others are already replaced
+            Path(src).write_bytes(b"half")
             raise PermissionError("read-only")
-        real(path, text)
+        real(src, dst)
 
-    monkeypatch.setattr(v, "_write", failing)
+    monkeypatch.setattr(v.os, "replace", failing)
     with pytest.raises(v.VersionError, match="restored"):
         v.bump(root, "patch")
+    assert snapshot(root) == before  # original bytes, no temp file left
+
+
+def test_bump_refuses_when_changelog_top_differs_from_manifest(tmp_path):
+    root = make(tmp_path, version="0.0.1", log=LOG.replace("1.2.3", "0.0.0"))
+    before = snapshot(root)
+    with pytest.raises(v.VersionError, match=r"0\.0\.0.*0\.0\.1"):
+        v.bump(root, "patch")
     assert snapshot(root) == before
+
+
+def test_first_release_without_released_heading(tmp_path):
+    root = make(
+        tmp_path, version="0.0.0", log="# Changelog\n\n## [Unreleased]\n\n- first\n"
+    )
+    assert v.bump(root, "minor") == "0.1.0"
+    assert v.check(root) == []
 
 
 def test_unreleased_heading_at_end_of_file(tmp_path):

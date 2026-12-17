@@ -15,9 +15,11 @@ Copy `CHANGELOG.md.template` to `CHANGELOG.md` and keep notes under `## [Unrelea
    `pyproject.toml` and the gear's own entry in `uv.lock`, and the tag of the image in `manifest.json`
    (`custom.gear-builder.image`). It inserts `## [X.Y.Z] - date` (UTC) right under `## [Unreleased]`, so the notes
    you collected belong to the release and Unreleased is left empty. Bumping with no notes is allowed; the empty
-   release shows in the diff. Nothing is written if any file is out of step or `## [X.Y.Z]` already exists.
+   release shows in the diff. The README's "Major gear version info" line is still edited by hand
+   ([build-test-upload.md](build-test-upload.md), [manifest.md](manifest.md)). Nothing is written if any file, or
+   the top released changelog heading, is out of step or `## [X.Y.Z]` already exists.
 2. Review the diff, then commit it:
-   `git add manifest.json pyproject.toml uv.lock CHANGELOG.md && git commit -m "Release X.Y.Z"`.
+   `git add manifest.json pyproject.toml uv.lock CHANGELOG.md README.md && git commit -m "Release X.Y.Z"`.
 3. Tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
 4. Add this command to the gear's tag pipeline, before the image is built and uploaded, so a tag that differs from
    the manifest version fails the pipeline (`$CI_COMMIT_TAG` is the pushed tag in GitLab CI):
