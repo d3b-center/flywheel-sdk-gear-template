@@ -20,6 +20,9 @@ Copy `CHANGELOG.md.template` to `CHANGELOG.md` and keep notes under `## [Unrelea
    release shows in the diff. The README's "Major gear version info" line is still edited by hand
    ([build-test-upload.md](build-test-upload.md), [manifest.md](manifest.md)). Nothing is written if any file, or
    the top released changelog heading, is out of step or `## [X.Y.Z]` already exists.
+   `bump` moves everything under `## [Unreleased]` into the new release, including empty subsection headings (the script
+   does not strip them): delete the empty ones from the release entry and add the headings you need back under
+   `## [Unreleased]` for the next release.
 2. Review the diff, then commit it:
    `git add manifest.json pyproject.toml uv.lock CHANGELOG.md README.md && git commit -m "Release X.Y.Z"`.
 3. Tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
