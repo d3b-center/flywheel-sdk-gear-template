@@ -1,0 +1,26 @@
+name: tracked-files-guard
+
+# Reusable: fails when the calling repository tracks imaging data, archives, run-time config or a Flywheel API key.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Ref of the gear template to take the script from
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tracked files
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/d3b-center/flywheel-sdk-gear-template/${REF}/scripts/check_tracked_files.py" \
+            -o "$RUNNER_TEMP/check_tracked_files.py"
+          python3 "$RUNNER_TEMP/check_tracked_files.py"
