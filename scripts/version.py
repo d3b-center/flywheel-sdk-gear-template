@@ -1,114 +1,238 @@
 #!/usr/bin/env python3
-"""Keep manifest.json, CHANGELOG.md and the release tag on one version.
+"""Keep manifest.json, pyproject.toml, uv.lock, CHANGELOG.md and the release tag on one version.
 
-    python scripts/version.py check [--tag vX.Y.Z]
-    python scripts/version.py bump major|minor|patch
-Run from the gear's root, or pass --root.
+    python scripts/version.py check [--tag vX.Y.Z] [--root DIR]
+    python scripts/version.py bump major|minor|patch [--root DIR]
+Run from the gear's root, or pass --root after the subcommand.
 """
+
 import argparse
 import datetime
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
-RELEASED = re.compile(r"^## \[(\d+\.\d+\.\d+)\]", re.M)
-UNRELEASED = re.compile(r"^## \[Unreleased\][^\n]*\n", re.M | re.I)
+RELEASED = re.compile(r"^## \[(\d+\.\d+\.\d+)\]", re.MULTILINE)
+UNRELEASED = re.compile(
+    r"^## \[Unreleased\][^\n]*(?:\n|\Z)", re.MULTILINE | re.IGNORECASE
+)
+
+
+class VersionError(Exception):
+    pass
+
+
+def _read(path):
+    with open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
+
+
+def _write(path, text):
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
 
 
 def _manifest(root):
-    path = root / "manifest.json"
     try:
-        data = json.loads(path.read_text())
+        text = _read(root / "manifest.json")
+        data = json.loads(text)
         version = data["version"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise SystemExit(f"manifest.json: cannot read version ({exc})")
+        raise VersionError(f"manifest.json: cannot read version ({exc})")
     if not isinstance(version, str) or not SEMVER.fullmatch(version):
-        raise SystemExit(f"manifest.json: version {version!r} is not X.Y.Z")
-    return path, data, version
+        raise VersionError(f"manifest.json: version {version!r} is not X.Y.Z")
+    return text, data, version
+
+
+def _image(data):
+    return data.get("custom", {}).get("gear-builder", {}).get("image")
+
+
+def _pyproject_name(root):
+    return tomllib.loads(_read(root / "pyproject.toml")).get("project", {}).get("name")
 
 
 def check(root, tag=None):
-    problems = []
     try:
-        _, _, version = _manifest(root)
-    except SystemExit as exc:
-        return [str(exc.code)]
+        _, data, version = _manifest(root)
+    except VersionError as exc:
+        return [str(exc)]
+    problems = []
     if version == "0.0.0":
         problems.append("manifest.json: version is still 0.0.0")
+    image = _image(data)
+    if image is not None and image.rpartition(":")[2].removeprefix("v") != version:
+        problems.append(f"manifest.json: image {image!r} does not end in :{version}")
+    pyproject = root / "pyproject.toml"
+    if pyproject.is_file():
+        project = tomllib.loads(_read(pyproject)).get("project", {})
+        if project.get("version") != version:
+            problems.append(
+                f"pyproject.toml: version {project.get('version')!r} != manifest {version}"
+            )
+        lock = root / "uv.lock"
+        if lock.is_file():
+            entries = [
+                p
+                for p in tomllib.loads(_read(lock)).get("package", [])
+                if p.get("name") == project.get("name")
+            ]
+            if not entries or entries[0].get("version") != version:
+                found = entries[0].get("version") if entries else None
+                problems.append(
+                    f"uv.lock: version of {project.get('name')} is {found!r}, manifest {version}"
+                )
     log = root / "CHANGELOG.md"
     if not log.is_file():
         problems.append("CHANGELOG.md: missing")
     else:
-        top = RELEASED.search(log.read_text())
+        top = RELEASED.search(_read(log))
         if not top:
             problems.append("CHANGELOG.md: no released '## [X.Y.Z] - date' heading")
         elif top.group(1) != version:
-            problems.append(f"CHANGELOG.md: top release {top.group(1)} != manifest {version}")
+            problems.append(
+                f"CHANGELOG.md: top release {top.group(1)} != manifest {version}"
+            )
     if tag is not None and tag != f"v{version}":
         problems.append(f"tag {tag} != v{version}")
     return problems
 
 
-def _retag(node, old, new):
-    """Replace a trailing ':old' on every string (the image tag), in place."""
-    items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
-    for key, val in list(items):
-        if isinstance(val, str) and val.endswith(f":{old}"):
-            node[key] = val[: -len(old)] + new
-        else:
-            _retag(val, old, new)
+def _sub(pattern, repl, text, what):
+    new, count = re.subn(pattern, repl, text, count=1, flags=re.MULTILINE)
+    if count != 1:
+        raise VersionError(
+            f"{what}: no version to rewrite found (is it already out of step?)"
+        )
+    return new
 
 
-def _sync_python_files(root, old, new):
-    """pyproject.toml and uv.lock carry the same version; a test requires them to match the manifest."""
-    pyproject = root / "pyproject.toml"
-    if not pyproject.is_file():
-        return
-    text = pyproject.read_text()
-    pyproject.write_text(re.sub(rf'^version = "{re.escape(old)}"', f'version = "{new}"', text, count=1, flags=re.M))
-    name = re.search(r'^name = "([^"]+)"', text, re.M)
-    lock = root / "uv.lock"
-    if name and lock.is_file():
-        pattern = rf'(name = "{re.escape(name.group(1))}"\nversion = ")' + re.escape(old) + '"'
-        lock.write_text(re.sub(pattern, rf'\g<1>{new}"', lock.read_text(), count=1))
+def _manifest_text(text, data, old, new):
+    indent = re.match(r"\s*\{\s*\n([ \t]*)\"", text)
+    top = indent.group(1) if indent else ""
+    out = _sub(
+        rf'^({top}"version"\s*:\s*")' + re.escape(old) + '"',
+        rf'\g<1>{new}"',
+        text,
+        "manifest.json",
+    )
+    image = _image(data)
+    if image is not None:
+        if image.rpartition(":")[2].removeprefix("v") != old:
+            raise VersionError(f"manifest.json: image {image!r} does not end in :{old}")
+        start = re.search(r'"gear-builder"\s*:\s*\{', out).end()
+        tail = _sub(
+            r'^(\s*"image"\s*:\s*"[^"]*:v?)' + re.escape(old) + '"',
+            rf'\g<1>{new}"',
+            out[start:],
+            "manifest.json image",
+        )
+        out = out[:start] + tail
+    return out
+
+
+def _pyproject_text(text, old, new):
+    project = re.search(r"^\[project\]", text, re.MULTILINE)
+    if not project:
+        raise VersionError("pyproject.toml: no [project] table")
+    end = re.search(r"^\[", text[project.end() :], re.MULTILINE)
+    stop = project.end() + end.start() if end else len(text)
+    body = _sub(
+        rf'^(version\s*=\s*)(["\']){re.escape(old)}\2',
+        rf"\g<1>\g<2>{new}\g<2>",
+        text[project.end() : stop],
+        "pyproject.toml",
+    )
+    return text[: project.end()] + body + text[stop:]
+
+
+def _lock_text(text, name, old, new):
+    return _sub(
+        rf'^(name = "{re.escape(name)}"\r?\nversion = ")' + re.escape(old) + '"',
+        rf'\g<1>{new}"',
+        text,
+        "uv.lock",
+    )
+
+
+def _changelog_text(text, new):
+    if re.search(rf"^## \[{re.escape(new)}\]", text, re.MULTILINE):
+        raise VersionError(f"CHANGELOG.md: heading for {new} already exists")
+    match = UNRELEASED.search(text)
+    if not match:
+        raise VersionError("CHANGELOG.md: no '## [Unreleased]' heading")
+    eol = "\r\n" if "\r\n" in text else "\n"
+    head = text[: match.end()]
+    if not head.endswith("\n"):
+        head += eol
+    date = datetime.datetime.now(datetime.UTC).date().isoformat()
+    # Entries under Unreleased stay with the new release: the heading goes right after Unreleased.
+    return head + eol + f"## [{new}] - {date}{eol}" + text[match.end() :]
 
 
 def bump(root, part):
-    path, data, old = _manifest(root)
+    manifest_text, data, old = _manifest(root)
+    major, minor, patch = map(int, old.split("."))
+    new = {
+        "major": f"{major + 1}.0.0",
+        "minor": f"{major}.{minor + 1}.0",
+        "patch": f"{major}.{minor}.{patch + 1}",
+    }[part]
     log = root / "CHANGELOG.md"
     if not log.is_file():
-        raise SystemExit("CHANGELOG.md: missing, copy CHANGELOG.md.template first")
-    text = log.read_text()
-    major, minor, patch = map(int, old.split("."))
-    new = {"major": f"{major + 1}.0.0", "minor": f"{major}.{minor + 1}.0",
-           "patch": f"{major}.{minor}.{patch + 1}"}[part]
-    heading = f"## [{new}] - {datetime.date.today().isoformat()}\n"
-    match = UNRELEASED.search(text)
-    if not match:
-        raise SystemExit("CHANGELOG.md: no '## [Unreleased]' heading")
-    # Entries under Unreleased stay with the new release: heading goes right after it.
-    log.write_text(text[: match.end()] + "\n" + heading + text[match.end():])
-    _sync_python_files(root, old, new)
-    data["version"] = new
-    _retag(data, old, new)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        raise VersionError("CHANGELOG.md: missing, copy CHANGELOG.md.template first")
+    # Compute every new text first; write only when all of them succeeded.
+    changes = {
+        root / "manifest.json": (
+            manifest_text,
+            _manifest_text(manifest_text, data, old, new),
+        )
+    }
+    log_text = _read(log)
+    changes[log] = (log_text, _changelog_text(log_text, new))
+    pyproject = root / "pyproject.toml"
+    if pyproject.is_file():
+        text = _read(pyproject)
+        changes[pyproject] = (text, _pyproject_text(text, old, new))
+        lock = root / "uv.lock"
+        if lock.is_file():
+            text = _read(lock)
+            changes[lock] = (text, _lock_text(text, _pyproject_name(root), old, new))
+    written = []
+    try:
+        for path, (_, text) in changes.items():
+            _write(path, text)
+            written.append(path)
+    except OSError as exc:
+        for path in written:
+            _write(path, changes[path][0])
+        raise VersionError(f"{exc}; files already written were restored")
     return new
 
 
 def main(argv=None):
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--root", type=Path, default=Path.cwd())
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--root", type=Path, default=Path.cwd())
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("check").add_argument("--tag")
-    sub.add_parser("bump").add_argument("part", choices=["major", "minor", "patch"])
+    sub.add_parser("check", parents=[common]).add_argument("--tag")
+    sub.add_parser("bump", parents=[common]).add_argument(
+        "part", choices=["major", "minor", "patch"]
+    )
     args = ap.parse_args(argv)
-    if args.cmd == "bump":
-        print(bump(args.root, args.part))
-        return 0
-    problems = check(args.root, args.tag)
-    print("\n".join(problems))
+    try:
+        if args.cmd == "bump":
+            print(bump(args.root, args.part))
+            return 0
+        problems = check(args.root, args.tag)
+    except VersionError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if problems:
+        print("\n".join(problems))
     return 1 if problems else 0
 
 

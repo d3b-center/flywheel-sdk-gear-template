@@ -10,11 +10,23 @@ Copy `CHANGELOG.md.template` to `CHANGELOG.md` and keep notes under `## [Unrelea
 
 ## Release
 
-1. `python scripts/version.py bump patch` (or `minor`, `major`). It rewrites `version` and the image tag in
-   `manifest.json`, `pyproject.toml` and `uv.lock` (the template tests require all three to agree) and adds `## [X.Y.Z] - date` under Unreleased, so the notes you collected belong to the release.
-2. Review the diff, then commit it: `git commit -am "Release X.Y.Z"`.
+1. Fill `## [Unreleased]` in `CHANGELOG.md` with the notes for this release, then run
+   `python scripts/version.py bump patch` (or `minor`, `major`). It rewrites `version` in `manifest.json`,
+   `pyproject.toml` and the gear's own entry in `uv.lock`, and the tag of the image in `manifest.json`
+   (`custom.gear-builder.image`). It inserts `## [X.Y.Z] - date` (UTC) right under `## [Unreleased]`, so the notes
+   you collected belong to the release and Unreleased is left empty. Bumping with no notes is allowed; the empty
+   release shows in the diff. Nothing is written if any file is out of step or `## [X.Y.Z]` already exists.
+2. Review the diff, then commit it:
+   `git add manifest.json pyproject.toml uv.lock CHANGELOG.md && git commit -m "Release X.Y.Z"`.
 3. Tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
-4. CI runs `python scripts/version.py check --tag "$TAG"` (`$TAG` is the pushed tag, for example `$CI_COMMIT_TAG`) and
-   fails on any mismatch, so the image is only built and uploaded from a tag that equals the manifest version.
+4. Add this command to the gear's tag pipeline, before the image is built and uploaded, so a tag that differs from
+   the manifest version fails the pipeline (`$CI_COMMIT_TAG` is the pushed tag in GitLab CI):
+   `python scripts/version.py check --tag "$CI_COMMIT_TAG"`. The template's own `.gitlab-ci.yml` does not run it.
 
-`check` also fails while the manifest still says `0.0.0`. Run it without `--tag` on every pull request.
+`check` compares the manifest version with `pyproject.toml`, the gear's entry in `uv.lock`, the image tag, the top
+released `CHANGELOG.md` heading and the tag if given. It fails while the manifest still says `0.0.0`, prints one line
+per problem and nothing on success. Run it without `--tag` on every pull request. Both commands accept
+`--root DIR` after the subcommand.
+
+Link reference lines at the bottom of the changelog (`[1.2.3]: https://...`) are not maintained by the script; the
+template has none.

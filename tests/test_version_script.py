@@ -5,30 +5,46 @@ from pathlib import Path
 import pytest
 
 spec = importlib.util.spec_from_file_location(
-    "version_script", Path(__file__).parent.parent / "scripts" / "version.py")
+    "version_script", Path(__file__).parent.parent / "scripts" / "version.py"
+)
 v = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v)
 
 LOG = "# Changelog\n\n## [Unreleased]\n\n- thing\n\n## [1.2.3] - 2026-01-01\n"
+PYPROJECT = '[project]\nname = "gear-functions"\nversion = "1.2.3"\n'
+LOCK = '[[package]]\nname = "x"\nversion = "1.2.3"\n\n[[package]]\nname = "gear-functions"\nversion = "1.2.3"\n'
 
 
-def make(tmp_path, version="1.2.3", log=LOG):
-    manifest = {"name": "g", "version": version,
-                "custom": {"gear-builder": {"image": f"reg/g:{version}"}}}
+def make(tmp_path, version="1.2.3", log=LOG, extra=False):
+    manifest = {
+        "name": "g",
+        "version": version,
+        "custom": {"gear-builder": {"image": f"reg/g:{version}"}},
+    }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     if log is not None:
         (tmp_path / "CHANGELOG.md").write_text(log)
+    if extra:
+        (tmp_path / "pyproject.toml").write_text(PYPROJECT.replace("1.2.3", version))
+        (tmp_path / "uv.lock").write_text(LOCK.replace("1.2.3", version))
     return tmp_path
 
 
+def snapshot(root):
+    return {p.name: p.read_bytes() for p in root.iterdir()}
+
+
 def test_valid(tmp_path):
-    assert v.check(make(tmp_path), "v1.2.3") == []
+    assert v.check(make(tmp_path, extra=True), "v1.2.3") == []
 
 
 def test_mismatches(tmp_path):
-    root = make(tmp_path, version="1.2.4")
-    problems = v.check(root, "v1.2.3")
-    assert len(problems) == 2 and "1.2.3 != manifest 1.2.4" in problems[0] and "tag" in problems[1]
+    problems = v.check(make(tmp_path, version="1.2.4"), "v1.2.3")
+    assert (
+        len(problems) == 2
+        and "1.2.3 != manifest 1.2.4" in problems[0]
+        and "tag" in problems[1]
+    )
 
 
 def test_zero_and_bad_semver(tmp_path):
@@ -38,29 +54,152 @@ def test_zero_and_bad_semver(tmp_path):
 
 def test_no_changelog(tmp_path):
     assert v.check(make(tmp_path, log=None)) == ["CHANGELOG.md: missing"]
-    with pytest.raises(SystemExit):
+    before = snapshot(tmp_path)
+    with pytest.raises(v.VersionError):
         v.bump(tmp_path, "patch")
-    assert json.loads((tmp_path / "manifest.json").read_text())["version"] == "1.2.3"
+    assert snapshot(tmp_path) == before
 
 
-@pytest.mark.parametrize("part,new", [("major", "2.0.0"), ("minor", "1.3.0"), ("patch", "1.2.4")])
+@pytest.mark.parametrize(
+    "part,new", [("major", "2.0.0"), ("minor", "1.3.0"), ("patch", "1.2.4")]
+)
 def test_bump(tmp_path, part, new):
-    root = make(tmp_path)
+    root = make(tmp_path, extra=True)
     before = (root / "manifest.json").read_text()
     assert v.bump(root, part) == new
-    after = (root / "manifest.json").read_text()
-    assert after == before.replace("1.2.3", new)  # same formatting, version and image tag only
+    assert (root / "manifest.json").read_text() == before.replace(
+        "1.2.3", new
+    )  # formatting kept, image tag moved
     assert v.check(root, f"v{new}") == []
     log = (root / "CHANGELOG.md").read_text()
     assert log.index("[Unreleased]") < log.index(f"[{new}]") < log.index("[1.2.3]")
 
 
-def test_bump_keeps_pyproject_and_lock_in_step(tmp_path):
+def test_check_catches_stale_image_pyproject_and_lock(tmp_path):
+    root = make(tmp_path, extra=True)
+    (root / "manifest.json").write_text(
+        (root / "manifest.json").read_text().replace("g:1.2.3", "g:1.0.0")
+    )
+    (root / "pyproject.toml").write_text(PYPROJECT.replace("1.2.3", "1.2.0"))
+    (root / "uv.lock").write_text(
+        LOCK.replace(
+            '"gear-functions"\nversion = "1.2.3"', '"gear-functions"\nversion = "1.1.0"'
+        )
+    )
+    problems = v.check(root)
+    assert [p.split(":")[0] for p in problems] == [
+        "manifest.json",
+        "pyproject.toml",
+        "uv.lock",
+    ]
+
+
+def test_check_accepts_v_prefixed_image_tag(tmp_path):
     root = make(tmp_path)
-    (root / "pyproject.toml").write_text('[project]\nname = "gear-functions"\nversion = "1.2.3"\n')
-    (root / "uv.lock").write_text('[[package]]\nname = "x"\nversion = "1.2.3"\n\n'
-                                  '[[package]]\nname = "gear-functions"\nversion = "1.2.3"\n')
+    (root / "manifest.json").write_text(
+        (root / "manifest.json").read_text().replace("g:1.2.3", "g:v1.2.3")
+    )
+    assert v.check(root) == []
+    v.bump(root, "patch")
+    assert '"reg/g:v1.2.4"' in (root / "manifest.json").read_text()
+
+
+def test_bump_only_touches_the_image_field(tmp_path):
+    root = make(tmp_path)
+    data = json.loads((root / "manifest.json").read_text())
+    data["inputs"] = {"x": {"description": "see tool:1.2.3"}}
+    data["custom"]["other"] = "tool:1.2.3"
+    (root / "manifest.json").write_text(json.dumps(data, indent=2) + "\n")
+    v.bump(root, "patch")
+    out = json.loads((root / "manifest.json").read_text())
+    assert (
+        out["inputs"]["x"]["description"] == "see tool:1.2.3"
+        and out["custom"]["other"] == "tool:1.2.3"
+    )
+    assert out["custom"]["gear-builder"]["image"] == "reg/g:1.2.4"
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    ['[project]\nname = "gear-functions"\nversion = "0.0.5"\n', "[tool.x]\n"],
+)
+def test_bump_refuses_drift_and_writes_nothing(tmp_path, pyproject):
+    root = make(tmp_path, extra=True)
+    (root / "pyproject.toml").write_text(pyproject)
+    before = snapshot(root)
+    with pytest.raises(v.VersionError, match="pyproject.toml"):
+        v.bump(root, "patch")
+    assert snapshot(root) == before
+
+
+def test_bump_accepts_single_quotes_and_syncs_lock(tmp_path):
+    root = make(tmp_path, extra=True)
+    (root / "pyproject.toml").write_text(PYPROJECT.replace('"1.2.3"', "'1.2.3'"))
     v.bump(root, "minor")
-    assert 'version = "1.3.0"' in (root / "pyproject.toml").read_text()
-    assert (root / "uv.lock").read_text().count('version = "1.3.0"') == 1
-    assert (root / "uv.lock").read_text().count('version = "1.2.3"') == 1
+    assert "version = '1.3.0'" in (root / "pyproject.toml").read_text()
+    lock = (root / "uv.lock").read_text()
+    assert lock.count('version = "1.3.0"') == 1 and lock.count('version = "1.2.3"') == 1
+    assert v.check(root) == []
+
+
+def test_bump_refuses_existing_heading(tmp_path):
+    root = make(tmp_path, log=LOG + "\n## [1.2.4] - 2026-02-02\n")
+    before = snapshot(root)
+    with pytest.raises(v.VersionError, match="already exists"):
+        v.bump(root, "patch")
+    assert snapshot(root) == before
+
+
+def test_failed_write_restores_files(tmp_path, monkeypatch):
+    root = make(tmp_path, extra=True)
+    before = snapshot(root)
+    real = v._write
+
+    def failing(path, text):
+        if path.name == "uv.lock":
+            raise PermissionError("read-only")
+        real(path, text)
+
+    monkeypatch.setattr(v, "_write", failing)
+    with pytest.raises(v.VersionError, match="restored"):
+        v.bump(root, "patch")
+    assert snapshot(root) == before
+
+
+def test_unreleased_heading_at_end_of_file(tmp_path):
+    root = make(tmp_path, log="# Changelog\n\n## [Unreleased]")
+    v.bump(root, "patch")
+    log = (root / "CHANGELOG.md").read_text()
+    assert log.startswith("# Changelog\n\n## [Unreleased]\n\n## [1.2.4] - ")
+
+
+def test_crlf_and_non_ascii_survive(tmp_path):
+    root = make(
+        tmp_path, log=LOG.replace("\n", "\r\n") + "\r\n- caf\u00e9\r\n", extra=True
+    )
+    manifest = (
+        (root / "manifest.json")
+        .read_text()
+        .replace("\n", "\r\n")
+        .replace('"g"', '"g\u00e9"')
+    )
+    (root / "manifest.json").write_bytes(manifest.encode("utf-8"))
+    v.bump(root, "patch")
+    log = (root / "CHANGELOG.md").read_bytes().decode("utf-8")
+    assert log.count("\r\n") == log.count("\n") and "caf\u00e9" in log
+    out = (root / "manifest.json").read_bytes().decode("utf-8")
+    assert (
+        out.count("\r\n") == out.count("\n")
+        and "g\u00e9" in out
+        and '"version": "1.2.4"' in out
+    )
+
+
+def test_cli_root_after_subcommand_and_quiet_success(tmp_path, capsys):
+    root = make(tmp_path)
+    assert v.main(["check", "--root", str(root)]) == 0
+    assert capsys.readouterr().out == ""
+    assert v.main(["bump", "patch", "--root", str(root)]) == 0
+    assert capsys.readouterr().out == "1.2.4\n"
+    assert v.main(["check", "--root", str(root), "--tag", "v9.9.9"]) == 1
+    assert capsys.readouterr().out == "tag v9.9.9 != v1.2.4\n"
