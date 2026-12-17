@@ -170,6 +170,41 @@ def test_failed_write_restores_files(tmp_path, monkeypatch):
     assert snapshot(root) == before  # original bytes, no temp file left
 
 
+def test_non_normalised_project_name_matches_lock(tmp_path):
+    root = make(tmp_path, extra=True)
+    (root / "pyproject.toml").write_text(
+        PYPROJECT.replace("gear-functions", "Gear_Functions")
+    )
+    assert v.check(root) == []
+    v.bump(root, "patch")
+    assert v.check(root) == []
+    assert (root / "uv.lock").read_text().count('version = "1.2.4"') == 1
+
+
+def test_failed_restore_names_the_file(tmp_path, monkeypatch):
+    root = make(tmp_path, extra=True)
+    real = v._write
+    calls = []
+
+    def flaky(path, text):
+        calls.append(path.name)
+        if path.name == "uv.lock":
+            raise PermissionError("read-only")
+        if (
+            path.name == "CHANGELOG.md" and calls.count("CHANGELOG.md") == 2
+        ):  # the restore
+            raise OSError("disk full")
+        real(path, text)
+
+    monkeypatch.setattr(v, "_write", flaky)
+    with pytest.raises(v.VersionError) as err:
+        v.bump(root, "patch")
+    msg = str(err.value)
+    assert "CHANGELOG.md: NOT restored (disk full)" in msg and "git checkout --" in msg
+    assert "manifest.json: restored" in msg and "pyproject.toml: restored" in msg
+    assert '"version": "1.2.3"' in (root / "manifest.json").read_text()
+
+
 def test_bump_refuses_when_changelog_top_differs_from_manifest(tmp_path):
     root = make(tmp_path, version="0.0.1", log=LOG.replace("1.2.3", "0.0.0"))
     before = snapshot(root)

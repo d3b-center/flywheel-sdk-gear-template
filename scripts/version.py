@@ -66,6 +66,11 @@ def _image(data):
     return image if isinstance(image, str) else None
 
 
+def _norm(name):
+    """PEP 503 normalised name, as uv.lock stores it."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def _pyproject_name(root):
     return tomllib.loads(_read(root / "pyproject.toml")).get("project", {}).get("name")
 
@@ -95,7 +100,7 @@ def check(root, tag=None):
             entries = [
                 p
                 for p in tomllib.loads(_read(lock)).get("package", [])
-                if p.get("name") == project.get("name")
+                if _norm(p.get("name", "")) == _norm(project.get("name", ""))
             ]
             if not entries or entries[0].get("version") != version:
                 found = entries[0].get("version") if entries else None
@@ -168,11 +173,15 @@ def _pyproject_text(text, old, new):
 
 
 def _lock_text(text, name, old, new):
-    return _sub(
-        rf'^(name = "{re.escape(name)}"\r?\nversion = ")' + re.escape(old) + '"',
-        rf'\g<1>{new}"',
-        text,
-        "uv.lock",
+    pattern = re.compile(
+        r'^name = "([^"]+)"\r?\nversion = "' + re.escape(old) + '"', re.MULTILINE
+    )
+    for match in pattern.finditer(text):
+        if _norm(match.group(1)) == _norm(name):
+            start = match.end() - len(old) - 1
+            return text[:start] + new + text[match.end() - 1 :]
+    raise VersionError(
+        "uv.lock: no version to rewrite found (is it already out of step?)"
     )
 
 
@@ -230,9 +239,17 @@ def bump(root, part):
             _write(path, text)
             written.append(path)
     except OSError as exc:
+        report = []
         for path in written:
-            _write(path, changes[path][0])
-        raise VersionError(f"{exc}; files already written were restored")
+            try:
+                _write(path, changes[path][0])
+                report.append(f"{path.name}: restored")
+            except OSError as restore_exc:
+                report.append(f"{path.name}: NOT restored ({restore_exc})")
+        message = f"{exc}; files already written: " + "; ".join(report)
+        if any("NOT restored" in line for line in report):
+            message += ". `git checkout -- <files>` brings back the ones not restored if they were committed"
+        raise VersionError(message)
     return new
 
 
