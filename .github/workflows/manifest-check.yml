@@ -14,9 +14,9 @@ jobs:
   manifest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # the checker lives in the template; always the current main
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: d3b-center/flywheel-sdk-gear-template
           path: .gear-template
