@@ -173,7 +173,7 @@ wheels = [
 
 [[package]]
 name = "flywheel-sdk"
-version = "22.5.0"
+version = "23.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -182,7 +182,7 @@ dependencies = [
     { name = "python-dateutil" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e8/f2/61de1834f1e701315f0f259a588dcd2caaee1c845adb538df5f233d5a5c0/flywheel_sdk-22.5.0-py3-none-any.whl", hash = "sha256:cb5f939012941164b0903b178237fa68cd55028159c8ffaa3b0944d16af47291", size = 1437570, upload-time = "2026-09-21T16:09:32.021Z" },
+    { url = "https://files.pythonhosted.org/packages/41/10/a65d0e4b4a53022b40b43adb4bc48d498519ba9b7514bfe7b9025d0a32af/flywheel_sdk-23.2.0-py3-none-any.whl", hash = "sha256:1ab50ddebf9ececb753f9835149fd9467cd5d9f7fd049a730fd219723fb36a03", size = 1451548, upload-time = "2026-12-14T15:57:18.737Z" },
 ]
 
 [[package]]
@@ -242,7 +242,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "flywheel-sdk", specifier = ">=22,<23" },
+    { name = "flywheel-sdk", specifier = ">=22,<24" },
     { name = "fw-gear", specifier = ">=0.3.0,<0.4" },
 ]
 
