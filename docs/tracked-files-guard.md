@@ -57,8 +57,9 @@ jobs:
 
 Globs use Python's `fnmatch` on the path as `git ls-files` prints it (relative to the repo root, `/` separators, case
 sensitive). `*` and `?` also match `/`; bracket classes (`[abc]`, `[!x]`) work; there is no `**` special case.
-An entry that would match every path (`*`, `**`, `*?`, `?*`, `[!x]*`, `*[!/]`) is rejected with exit status 2, because
-it would disable every rule. The check tries the entry against a handful of typical paths and rejects it if all match.
+An entry that matches every one of a typical set of paths, one per rule (`a.dcm`, `b.zip`, `config.json`, `a/b.pem`,
+`a.py`), such as `*`, `*.*` or `[!.]*`, is rejected with exit status 2. The allowlist lives in the repository being
+checked, so review its entries like code.
 
 | Entry | Skips |
 | --- | --- |

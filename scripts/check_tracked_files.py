@@ -59,8 +59,8 @@ KEY = re.compile(
 )
 
 
-# An allowlist entry matching all of these would switch every rule off.
-PROBES = ("abc", "012", "a.b", "a/b", "a/b/c.d", ".hidden", "config.json", "a.dcm")
+# One path per rule; an allowlist entry matching all of them would switch the guard off.
+PROBES = ("a.dcm", "b.zip", "config.json", "a/b.pem", "a.py")
 
 
 def tracked() -> list[str]:
