@@ -30,18 +30,14 @@ INPUT_BASES = ("file", "api-key", "context")
 CATEGORIES = ("analysis", "converter", "utility", "classifier", "qa")
 
 
-# the platform's manifest schema requires these top-level keys; config and inputs may be empty objects
-UPLOAD_KEYS = (
-    "name",
-    "version",
-    "label",
-    "description",
-    "author",
-    "license",
-    "source",
-    "url",
-)
-UPLOAD_OBJECTS = ("config", "inputs")
+# maximum lengths from the platform's manifest schema
+MAX_LENGTHS = {
+    "label": 100,
+    "author": 100,
+    "version": 100,
+    "maintainer": 100,
+    "description": 5000,
+}
 
 
 def _problem(value, label: str):
@@ -69,21 +65,35 @@ def _name_problem(name):
     return None
 
 
+def _length_problems(manifest: dict) -> list:
+    return [
+        f"{key} longer than {limit} chars"
+        for key, limit in MAX_LENGTHS.items()
+        if isinstance(manifest.get(key), str) and len(manifest[key]) > limit
+    ]
+
+
 def lint_required(manifest: dict) -> list:
     """Return one message per upload requirement the manifest breaks (a subset of what lint() checks)."""
-    values = {key: manifest.get(key) for key in UPLOAD_KEYS}
+    errs = []
+    for key in REQUIRED_KEYS:
+        # the platform schema requires config and inputs, but {} is valid for both
+        if key in ("config", "inputs"):
+            problem = _object_problem(manifest.get(key), key)
+        else:
+            problem = _problem(manifest.get(key), key)
+        if problem:
+            errs.append(problem)
     node = manifest
     for level in ("custom", "flywheel", "suite"):
         node = node.get(level) if isinstance(node, dict) else None
-    values["custom.flywheel.suite"] = node
-    errs = [m for label, v in values.items() if (m := _problem(v, label))]
-    errs += [
-        m for key in UPLOAD_OBJECTS if (m := _object_problem(manifest.get(key), key))
-    ]
-    name = values["name"]
-    if isinstance(name, str) and name.strip() and (m := _name_problem(name)):
-        errs.append(m)
-    version = values["version"]
+    if problem := _problem(node, "custom.flywheel.suite"):
+        errs.append(problem)
+    name = manifest.get("name")
+    if isinstance(name, str) and name.strip() and (problem := _name_problem(name)):
+        errs.append(problem)
+    errs += _length_problems(manifest)
+    version = manifest.get("version")
     # a bare placeholder only: 0.0.0-rc1 is a real prerelease
     if isinstance(version, str) and version.strip().removeprefix("v") == "0.0.0":
         errs.append("version must not be 0.0.0")
@@ -117,13 +127,7 @@ def _lint_fields(manifest: dict) -> list:
     errs = [f"missing key: {key}" for key in REQUIRED_KEYS if key not in manifest]
     if message := _name_problem(manifest.get("name", "")):
         errs.append(message)
-    errs += [
-        f"{key} longer than 100 chars"
-        for key in ("label", "author", "version", "maintainer")
-        if len(manifest.get(key, "")) > 100
-    ]
-    if len(manifest.get("description", "")) > 5000:
-        errs.append("description longer than 5000 chars")
+    errs += _length_problems(manifest)
     # the spec allows any URI or ""
     errs += [
         f"{key} must be a URL or an empty string"

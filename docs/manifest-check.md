@@ -4,10 +4,14 @@
 
 - is missing or is not valid JSON (for a syntax error the message names the line and column),
 - lacks `name`, `version`, `label`, `description`, `author`, `license`, `source`, `url`, `config`, `inputs` or
-  `custom.flywheel.suite`, has a string one empty or not a string, or has `config` or `inputs` that is not an object
-  (`{}` is valid for both),
-- has a `name` other than lowercase letters, digits and `-` (at most 100 characters),
+  `custom.flywheel.suite`, has a required string value that is empty or not a string, or has `config` or `inputs`
+  that is not an object (`{}` is valid for both),
+- has a `name` other than lowercase letters, digits and `-`, or a `name`, `label`, `author` or `version` over 100
+  characters or a `description` over 5000,
 - has version `0.0.0` (also written `v0.0.0`; a prerelease such as `0.0.0-rc1` is accepted).
+
+`url` and `source` must be non-empty here, although the platform schema allows blank values: D3b wants the provenance of
+every gear. The comment on blanks in the full lint refers to the platform specification.
 
 Add this to `.github/workflows/manifest.yml` in the gear repository:
 

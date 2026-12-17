@@ -113,6 +113,17 @@ def test_required_names_each_missing_field(tmp_path, key, how):
     assert _required(tmp_path, manifest) == [f"{key} is missing or empty"]
 
 
+@pytest.mark.parametrize(
+    ("key", "limit"),
+    [("label", 100), ("author", 100), ("version", 100), ("description", 5000)],
+)
+def test_required_enforces_the_length_limits(tmp_path, key, limit):
+    assert _required(tmp_path, {**GEAR, key: "1" * limit}) == []
+    assert _required(tmp_path, {**GEAR, key: "1" * (limit + 1)}) == [
+        f"{key} longer than {limit} chars"
+    ]
+
+
 @pytest.mark.parametrize("key", ["config", "inputs"])
 def test_required_wants_config_and_inputs_but_accepts_them_empty(tmp_path, key):
     missing = {k: v for k, v in GEAR.items() if k != key}
