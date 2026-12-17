@@ -1,6 +1,7 @@
 # Dependabot config for this repo, which uses uv.lock; templates/dependabot.yml is the copy-me version.
 version: 2
 updates:
+  # Watches the reusable workflows under .github/workflows/ once they exist.
   - package-ecosystem: github-actions
     directory: /
     schedule:

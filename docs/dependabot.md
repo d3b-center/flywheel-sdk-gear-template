@@ -52,6 +52,12 @@ is not pinned by digest, so the `docker` block here has nothing to update until 
 ## Python versions
 
 The config ignores major and minor tag bumps for `FROM` lines, so Dependabot never moves a base image from
-`python:3.12` to `3.13` on its own. Changing the Python minor version is a deliberate edit: change the `FROM` tag and
-`requires-python` in `pyproject.toml`, check that every pinned wheel exists for the new version, then rebuild and test.
-Dependabot then refreshes the digest; there are no patch tags to move to today.
+`python:3.12` to `3.13` on its own. Changing the Python minor version is a deliberate edit, made in one change:
+
+1. Change the `FROM` tag, `requires-python` in `pyproject.toml` and `environment.PYTHONPATH` in `manifest.json`
+   (`/venv/lib/python3.12/site-packages`): they must all name the same version.
+2. Run `pre-commit run pyproject_export --files pyproject.toml`. It runs `uv lock`, which fails if a pinned package has
+   no release for the new version, and re-exports the requirements files.
+3. Rebuild the image and run the tests.
+
+Dependabot then refreshes the digest and opens a 3.13 patch update only once Docker Hub has a `3.13.N-wolfi-build` tag.
