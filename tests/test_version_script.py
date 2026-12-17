@@ -170,6 +170,18 @@ def test_failed_write_restores_files(tmp_path, monkeypatch):
     assert snapshot(root) == before  # original bytes, no temp file left
 
 
+def test_bump_with_gear_builder_on_one_line(tmp_path):
+    root = make(tmp_path, version="0.0.1")
+    text = (
+        '{\n  "name": "g",\n  "version": "0.0.1",\n'
+        '  "custom": {"gear-builder": {"image": "reg/g:0.0.1", "category": "analysis"}}\n}\n'
+    )
+    (root / "manifest.json").write_text(text)
+    (root / "CHANGELOG.md").write_text(LOG.replace("1.2.3", "0.0.1"))
+    v.bump(root, "patch")
+    assert (root / "manifest.json").read_text() == text.replace("0.0.1", "0.0.2")
+
+
 def test_non_normalised_project_name_matches_lock(tmp_path):
     root = make(tmp_path, extra=True)
     (root / "pyproject.toml").write_text(

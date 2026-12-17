@@ -148,7 +148,7 @@ def _manifest_text(text, data, old, new):
         raise VersionError(f"manifest.json: image {image!r} does not end in :{old}")
     start = re.search(r'"gear-builder"\s*:\s*\{', out).end()
     tail = _sub(
-        r'^(\s*"image"\s*:\s*"[^"]*:)' + re.escape(old) + '"',
+        r'("image"\s*:\s*"[^"]*:)' + re.escape(old) + '"',
         rf'\g<1>{new}"',
         out[start:],
         "manifest.json image",
