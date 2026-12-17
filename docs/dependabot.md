@@ -27,6 +27,8 @@ repo does, and its own `.github/dependabot.yml` has the `uv` block. In such a ge
 installs are exports of `pyproject.toml` and `uv.lock`, and Dependabot does not regenerate them. On a Dependabot `uv`
 pull request, run `pre-commit run pyproject_export --files pyproject.toml` on its branch (see
 [gear-code.md](gear-code.md)) and commit the regenerated `requirements.txt` and `requirements-dev.txt` before merging.
+Nothing on GitHub runs the hook, so merging a Dependabot `uv` pull request without this step leaves the image on the old
+pins, with no error.
 
 ## Pin a base image by digest
 
