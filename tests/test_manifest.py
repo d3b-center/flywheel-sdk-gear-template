@@ -115,7 +115,13 @@ def test_required_names_each_missing_field(tmp_path, key, how):
 
 @pytest.mark.parametrize(
     ("key", "limit"),
-    [("label", 100), ("author", 100), ("version", 100), ("description", 5000)],
+    [
+        ("label", 100),
+        ("author", 100),
+        ("version", 100),
+        ("maintainer", 100),
+        ("description", 5000),
+    ],
 )
 def test_required_enforces_the_length_limits(tmp_path, key, limit):
     assert _required(tmp_path, {**GEAR, key: "1" * limit}) == []
